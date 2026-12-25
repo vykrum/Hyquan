@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Qubo.fs" />
+    <Compile Include="Qaoa.fs" />
+    <Compile Include="HyweQuboBridge.fs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseLocalHyweCore)' != 'true'">
+    <PackageReference Include="Hywe.Core" Version="2026.12.20" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseLocalHyweCore)' == 'true'">
+    <ProjectReference Include="..\..\..\Hywe\src\Hywe.Core\Hywe.Core.fsproj" />
+  </ItemGroup>
+
+</Project>
