@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Hyquan.Core\Hyquan.Core.fsproj" />
+    <ProjectReference Include="..\..\src\Hyquan.Bridge\Hyquan.Bridge.fsproj" />
   </ItemGroup>
 
 </Project>

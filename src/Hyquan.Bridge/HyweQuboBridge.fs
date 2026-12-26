@@ -1,4 +1,4 @@
-namespace Hyquan.Core
+namespace Hyquan.Bridge
 
 open Hywe.Core
 

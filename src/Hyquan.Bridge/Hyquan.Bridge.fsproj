@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="Axioms.fs" />
     <Compile Include="Qubo.fs" />
     <Compile Include="Qaoa.fs" />
     <Compile Include="HyweQuboBridge.fs" />

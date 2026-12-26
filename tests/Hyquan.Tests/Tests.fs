@@ -2,7 +2,7 @@ module Tests
 
 open Xunit
 open Hywe.Core
-open Hyquan.Core
+open Hyquan.Bridge
 
 [<Fact>]
 let ``Brute force, simulated annealing, and QAOA solve a 6-qubit QUBO`` () =
@@ -66,3 +66,9 @@ let ``HyweQuboBridge builds and solves a 9-qubit 3-room layout QUBO`` () =
     let qaoaSummary = HyweQuboBridge.decodeAndValidate specs adjacencies candidates qaoaMask
     Assert.True(qaoaSummary.HasOnePerRoom)
     Assert.True(qaoaSummary.HasNoOverlap)
+
+[<Fact>]
+let ``Axioms exposes all 24 Sqn operators and 7-hexel local ring`` () =
+    Assert.Equal(24, Axioms.allSqns.Length)
+    let ring = Axioms.localRing Hexel.Sqn.VRCWEE (0, 0, 0)
+    Assert.Equal(7, ring.Length)
