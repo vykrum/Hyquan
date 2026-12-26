@@ -131,3 +131,60 @@ let ``SiblingSearch Grover finds collision-free Q24 pairs with 100% probability 
         |> Array.sum
 
     Assert.Equal(1.0, validProb, 6)
+
+[<Fact>]
+let ``ConvexSiblingClusters QAOA boosts compact non-overlapping adjacent 3-cell triangles`` () =
+    let numQubits = 6
+    let nStates = 1 <<< numQubits
+    let amp = 1.0 / Math.Sqrt(float nStates)
+    let state = Array.create nStates (Complex(amp, 0.0))
+
+    let threeCells baseIdx isChain =
+        let pairs = [| (0, 1); (1, 2); (2, 3); (2, 3) |]
+        let outerCaps = [| 4; 5; 6; 6 |]
+        let chainExts = [| 2; 3; 1; 1 |]
+        let s0, s1 = pairs.[baseIdx]
+        let s2 = if isChain = 0 then outerCaps.[baseIdx] else chainExts.[baseIdx]
+        [| s0; s1; s2 |]
+
+    let scoreState mask =
+        let b1 = mask &&& 3
+        let c1 = (mask >>> 2) &&& 1
+        let b2 = (mask >>> 3) &&& 3
+        let c2 = (mask >>> 5) &&& 1
+        let s1 = threeCells b1 c1
+        let s2 = threeCells b2 c2
+        let overlaps =
+            [| for x in s1 do
+                for y in s2 do
+                    if x = y then 1 |]
+            |> Array.sum
+        let adjPairs =
+            [| for k in 0 .. 2 do
+                if Array.contains k s1 && Array.contains (k + 1) s2 then 1
+                if Array.contains k s2 && Array.contains (k + 1) s1 then 1 |]
+            |> Array.sum
+        let compactCount = (if c1 = 0 then 1 else 0) + (if c2 = 0 then 1 else 0)
+        overlaps, adjPairs, compactCount
+
+    let isOptimalCompact mask =
+        let ov, adj, compact = scoreState mask
+        ov = 0 && adj > 0 && compact = 2
+
+    let probOptimal (st: Complex[]) =
+        st
+        |> Array.mapi (fun m a -> if isOptimalCompact m then a.Real * a.Real + a.Imaginary * a.Imaginary else 0.0)
+        |> Array.sum
+
+    let initialProb = probOptimal state
+
+    for gamma, beta in [ (0.6, 0.35); (0.85, 0.25) ] do
+        for m in 0 .. nStates - 1 do
+            let ov, adj, compact = scoreState m
+            let phaseAngle = 3.5 * gamma * float ov - 0.8 * gamma * float adj - 1.2 * gamma * float compact
+            let phase = Complex(Math.Cos(phaseAngle), Math.Sin(phaseAngle))
+            state.[m] <- state.[m] * phase
+        applyRxMixer numQubits beta state
+
+    let finalProb = probOptimal state
+    Assert.True(finalProb > initialProb, $"Expected convexity QAOA to boost compact triangles ({finalProb:F4} > {initialProb:F4}).")

@@ -47,5 +47,6 @@ within {
 ## 6. Current Prototypes
 
 - **[SiblingClusters.qs](../src/SiblingClusters.qs) (`SampleSiblingClusters`):** 18-qubit QAOA on a 6-hexel ring around a parent `(0, 0)` using `Controlled R1` phases for collision penalties and neighbor-adjacency rewards.
+- **[ConvexSiblingClusters.qs](../src/ConvexSiblingClusters.qs) (`SampleConvexSiblingClusters`):** 20-qubit QAOA on a 7-site 2-ring patch around `(0, 0)` growing 3-cell siblings and rewarding compact 3-edge triangles over elongated chains.
 - **[SiblingSearch.qs](../src/SiblingSearch.qs) (`SampleSiblingGrover`):** 17-qubit Grover / amplitude amplification over 2-sibling `Q24` sequence choices using a `within / apply` collision-free phase oracle.
 - Both decode measured states back to `(x, y)` coordinates via `AdjacentHexels` in [Axioms.qs](../src/Axioms.qs).
