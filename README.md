@@ -21,5 +21,5 @@ Pure Q# exploration of quantum-native discrete spatial algorithms inspired by `H
 - **Q# Circuits (VS Code):** Open this repository in VS Code with the **Azure Quantum Development Kit** extension installed, then run or resource-estimate `Hyquan.Quantum.SampleSiblingClusters()` (or `SampleSiblingGrover()` / `SampleSingleStepWalk()`).
 - **Statevector & Axiom Verification (.NET 11):** Run the dependency-free F# verification suite:
   ```powershell
-  dotnet test tests/Hyquan.Tests/Hyquan.Tests.fsproj
+  dotnet test tests/Hyquan.Tests.fsproj
   ```
