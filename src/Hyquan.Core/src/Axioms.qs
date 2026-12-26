@@ -1,4 +1,6 @@
 namespace Hyquan.Quantum {
+    open Microsoft.Quantum.Arrays;
+
     /// Fixed classical axioms replicated from Hywe.Core (2026.12.20):
     /// - 24 canonical sequence operators (Q24: 0..11 Vertical, 12..23 Horizontal)
     /// - 6-neighbor relative (dx, dy) offsets per sequence
@@ -88,11 +90,6 @@ namespace Hyquan.Quantum {
 
     /// Returns the 7-hexel neighborhood (center + 6 neighbors) ordered by the given sequence.
     function AdjacentHexels(sqn : Int, x : Int, y : Int) : (Int, Int)[] {
-        let offsets = SequenceOffsets(sqn);
-        mutable result = [];
-        for (dx, dy) in offsets {
-            set result += [(x + dx, y + dy)];
-        }
-        result
+        Mapped((dx, dy) -> (x + dx, y + dy), SequenceOffsets(sqn))
     }
 }
