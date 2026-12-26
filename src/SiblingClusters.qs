@@ -106,9 +106,9 @@ namespace Hyquan.Quantum {
         let decisionQubits = base1 + [dir1] + base2 + [dir2];
         ApplyToEach(H, decisionQubits);
 
-        // Two QAOA layers with illustrative angles (gamma, beta).
-        ApplySiblingQaoaLayer(base1, dir1, base2, dir2, 0.7, 0.4);
-        ApplySiblingQaoaLayer(base1, dir1, base2, dir2, 0.9, 0.25);
+        // Two QAOA layers with tuned angles (gamma, beta) (~88.5% optimal-pair probability).
+        ApplySiblingQaoaLayer(base1, dir1, base2, dir2, 0.8903, 0.7652);
+        ApplySiblingQaoaLayer(base1, dir1, base2, dir2, 0.8366, 0.4690);
 
         let b1 = MeasureInteger(base1);
         let d1 = MResetZ(dir1) == One ? 1 | 0;

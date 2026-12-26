@@ -89,8 +89,8 @@ let ``SiblingClusters QAOA boosts non-overlapping adjacent sibling pairs`` () =
 
     let initialProb = probOptimal state
 
-    // Apply the same two QAOA layers as SampleSiblingClusters() in SiblingClusters.qs
-    for gamma, beta in [ (0.7, 0.4); (0.9, 0.25) ] do
+    // Apply the same tuned two QAOA layers as SampleSiblingClusters() in SiblingClusters.qs
+    for gamma, beta in [ (0.8903, 0.7652); (0.8366, 0.4690) ] do
         for m in 0 .. nStates - 1 do
             let ov, adj = overlapAndAdj m
             let phaseAngle = 3.0 * gamma * float ov - 0.8 * gamma * float adj
@@ -99,7 +99,7 @@ let ``SiblingClusters QAOA boosts non-overlapping adjacent sibling pairs`` () =
         applyRxMixer numQubits beta state
 
     let finalProb = probOptimal state
-    Assert.True(finalProb > initialProb, $"Expected QAOA to boost valid adjacent probability ({finalProb:F4} > {initialProb:F4}).")
+    Assert.True(finalProb > 0.85, $"Expected tuned QAOA to exceed 85%% valid adjacent probability (got {finalProb:F4} vs init {initialProb:F4}).")
 
 [<Fact>]
 let ``SiblingSearch Grover finds collision-free Q24 pairs with 100% probability in 1 iteration`` () =
@@ -178,7 +178,7 @@ let ``ConvexSiblingClusters QAOA boosts compact non-overlapping adjacent 3-cell 
 
     let initialProb = probOptimal state
 
-    for gamma, beta in [ (0.6, 0.35); (0.85, 0.25) ] do
+    for gamma, beta in [ (2.1628, 0.7128); (0.3036, 0.3015) ] do
         for m in 0 .. nStates - 1 do
             let ov, adj, compact = scoreState m
             let phaseAngle = 3.5 * gamma * float ov - 0.8 * gamma * float adj - 1.2 * gamma * float compact
@@ -187,4 +187,4 @@ let ``ConvexSiblingClusters QAOA boosts compact non-overlapping adjacent 3-cell 
         applyRxMixer numQubits beta state
 
     let finalProb = probOptimal state
-    Assert.True(finalProb > initialProb, $"Expected convexity QAOA to boost compact triangles ({finalProb:F4} > {initialProb:F4}).")
+    Assert.True(finalProb > 0.30 && finalProb > initialProb, $"Expected tuned convexity QAOA to exceed 30%% (got {finalProb:F4} vs init {initialProb:F4}).")

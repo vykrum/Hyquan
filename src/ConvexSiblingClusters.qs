@@ -105,8 +105,9 @@ namespace Hyquan.Quantum {
         let decisionQubits = base1 + [chain1] + base2 + [chain2];
         ApplyToEach(H, decisionQubits);
 
-        ApplyConvexSiblingQaoaLayer(base1, chain1, base2, chain2, 0.6, 0.35);
-        ApplyConvexSiblingQaoaLayer(base1, chain1, base2, chain2, 0.85, 0.25);
+        // Two QAOA layers with tuned angles (gamma, beta) (~41.2% vs 3.1% uniform baseline).
+        ApplyConvexSiblingQaoaLayer(base1, chain1, base2, chain2, 2.1628, 0.7128);
+        ApplyConvexSiblingQaoaLayer(base1, chain1, base2, chain2, 0.3036, 0.3015);
 
         let b1 = MeasureInteger(base1);
         let c1 = MResetZ(chain1) == One ? 1 | 0;
