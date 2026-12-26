@@ -5,6 +5,7 @@ Pure Q# exploration of quantum-native discrete spatial algorithms inspired by `H
 - **`src/Hyquan.Core/src/Primitives.qs`:** Reusable Q# control and uncomputation helpers (`ApplyOnInt`).
 - **`src/Hyquan.Core/src/HexelWalk.qs`:** Single-hexel quantum walk and measurement prototype (Milestone 2).
 - **`src/Hyquan.Core/src/SiblingClusters.qs`:** 2-sibling ring cluster QAOA with `within / apply` uncomputation, collision penalties, adjacency rewards, and `Axioms.qs` coordinate decoding (Milestones 3–4).
+- **`src/Hyquan.Core/src/SiblingSearch.qs`:** Grover / amplitude amplification over 2-sibling `Q24` sequence choices with a `within / apply` collision-free phase oracle (Milestone 5).
 
 ## Documentation
 

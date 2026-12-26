@@ -92,4 +92,4 @@ namespace Hyquan.Quantum {
     function AdjacentHexels(sqn : Int, x : Int, y : Int) : (Int, Int)[] {
         Mapped((dx, dy) -> (x + dx, y + dy), SequenceOffsets(sqn))
     }
-}
+}  

@@ -44,10 +44,8 @@ within {
 - **Amplification:** Alternating the cost phase with a mixing unitary concentrates probability amplitude $|\alpha|^2$ onto `(base_1..n, op_1..n)` combinations that are simultaneously collision-free, compact, and properly connected.
 - **Measurement:** Measuring the decision registers collapses the wavefunction into one concrete set of $n$ sibling coxels. Multiple shots yield a **portfolio of distinct, high-quality sibling morphologies** for downstream geometry and physical evaluation.
 
-## 6. Current Prototype
+## 6. Current Prototypes
 
-See [SiblingClusters.qs](../src/Hyquan.Core/src/SiblingClusters.qs) (`SampleSiblingClusters`) for an 18-qubit QAOA implementation of this pattern on a 6-hexel ring around a parent `(0, 0)`:
-- 6 decision qubits (`base1[2]`, `dir1`, `base2[2]`, `dir2`)
-- 12 scratch lattice qubits (`occ1[6]`, `occ2[6]`) uncomputed via `within / apply`
-- `Controlled R1` phases for collision penalties and neighbor-adjacency rewards
-- Classical decoding back to `(x, y)` coordinates via `AdjacentHexels` in [Axioms.qs](../src/Hyquan.Core/src/Axioms.qs)
+- **[SiblingClusters.qs](../src/Hyquan.Core/src/SiblingClusters.qs) (`SampleSiblingClusters`):** 18-qubit QAOA on a 6-hexel ring around a parent `(0, 0)` using `Controlled R1` phases for collision penalties and neighbor-adjacency rewards.
+- **[SiblingSearch.qs](../src/Hyquan.Core/src/SiblingSearch.qs) (`SampleSiblingGrover`):** 17-qubit Grover / amplitude amplification over 2-sibling `Q24` sequence choices using a `within / apply` collision-free phase oracle.
+- Both decode measured states back to `(x, y)` coordinates via `AdjacentHexels` in [Axioms.qs](../src/Hyquan.Core/src/Axioms.qs).

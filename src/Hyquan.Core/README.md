@@ -5,6 +5,7 @@ Self-contained Q# project with zero external dependencies:
 - `src/Primitives.qs`: Reusable Q# control and uncomputation helpers (`ApplyOnInt`).
 - `src/HexelWalk.qs`: Single-hexel quantum walk (`SampleSingleStepWalk`).
 - `src/SiblingClusters.qs`: 2-sibling ring cluster QAOA (`SampleSiblingClusters`) with collision penalties, adjacency rewards, and `Axioms.qs` decoding.
+- `src/SiblingSearch.qs`: Grover / amplitude amplification (`SampleSiblingGrover`) over 2-sibling `Q24` choices with a collision-free phase oracle.
 
 ## Running
 
