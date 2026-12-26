@@ -20,3 +20,4 @@
 2. [Quantum Encodings](02-encodings.md)
 3. [Theoretical Roadmap](03-roadmap.md)
 4. [Quantum Sibling Clusters](04-sibling-clusters.md)
+5. [Quantum Macro-Increments & Override Logs](05-quantum-increments.md)
