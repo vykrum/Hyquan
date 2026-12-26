@@ -1,7 +1,9 @@
 # Hyquan.Core (Q#)
 
-Gate-level Q# prototypes for the quantum-native `Hywe.Core` milestones (Quantum Walks, `within/apply` Trajectory-to-Lattice uncomputation, sibling entanglement, and Resource Estimation).
+Self-contained Q# project with zero external dependencies:
+- `src/Axioms.qs`: Replicated `Q24` sequence operator offsets, 6-neighbor adjacency, and lattice parity rules (referenced from `Hywe.Core`).
+- `src/HygridWalk.qs`: Quantum walk and measurement prototypes.
 
 ## Running
 
-Open this folder in VS Code with the **Azure Quantum Development Kit** extension installed, then run or resource-estimate `Hyquan.Quantum.SampleSingleStepWalk()` from `src/HygridWalk.qs`.
+Open this folder in VS Code with the **Azure Quantum Development Kit** extension installed, then run or resource-estimate `Hyquan.Quantum.SampleSingleStepWalk()`.

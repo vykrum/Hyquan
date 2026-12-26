@@ -1,8 +1,8 @@
 # Hyquan
 
-Experimental F# and Q# explorations over [Hywe.Core](https://www.nuget.org/packages/Hywe.Core) coxel layouts:
-- **Q# (`src/Hyquan.Core/`):** Gate-level quantum core (quantum walks, uncomputation, sibling-entanglement circuits).
-- **F# (`src/Hyquan.Bridge/`):** `Hywe.Core` interoperability—fixed classical axioms (`Axioms.fs`), QUBO/QAOA, and classical baselines.
+Pure Q# exploration of quantum-native discrete spatial algorithms inspired by `Hywe.Core` (with zero external package dependencies):
+- **`src/Hyquan.Core/src/Axioms.qs`:** Replicated fixed classical axioms from `Hywe.Core` (`Q24` sequences, 6-neighbor offsets, and lattice parity validation/snapping).
+- **`src/Hyquan.Core/src/HygridWalk.qs`:** Gate-level quantum walk, superposition, and measurement prototypes.
 
 ## Documentation
 
@@ -11,14 +11,6 @@ Experimental F# and Q# explorations over [Hywe.Core](https://www.nuget.org/packa
 - [02 — Quantum Encodings](docs/02-encodings.md)
 - [03 — Theoretical Roadmap](docs/03-roadmap.md)
 
-## Build & Test
+## Running
 
-```powershell
-dotnet test
-```
-
-To build against a sibling local `Hywe` checkout instead of the NuGet package:
-
-```powershell
-dotnet test -p:UseLocalHyweCore=true
-```
+Open `src/Hyquan.Core/` in VS Code with the **Azure Quantum Development Kit** extension installed, or use the `qsharp` CLI / Python package to run or resource-estimate `Hyquan.Quantum.SampleSingleStepWalk()`.
