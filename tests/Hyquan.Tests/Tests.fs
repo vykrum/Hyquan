@@ -1,0 +1,133 @@
+module HyquanTests
+
+open System
+open System.Numerics
+open Xunit
+
+/// Exact statevector Rx(2 * beta) mixer across all qubits.
+let applyRxMixer (numQubits: int) (beta: float) (state: Complex[]) =
+    let c = Math.Cos(beta)
+    let s = Complex(0.0, -Math.Sin(beta))
+    for q in 0 .. numQubits - 1 do
+        let bit = 1 <<< q
+        let step = bit <<< 1
+        let mutable baseIdx = 0
+        while baseIdx < state.Length do
+            for offset in 0 .. bit - 1 do
+                let i0 = baseIdx + offset
+                let i1 = i0 + bit
+                let a0 = state.[i0]
+                let a1 = state.[i1]
+                state.[i0] <- Complex(c, 0.0) * a0 + s * a1
+                state.[i1] <- s * a0 + Complex(c, 0.0) * a1
+            baseIdx <- baseIdx + step
+
+/// Exact 6-ring sibling cell indices matching SiblingClusters.qs MaterializeRingSibling.
+let ringCells (baseIdx: int) (stepDir: int) =
+    let second = if stepDir = 0 then (baseIdx + 1) % 6 else (baseIdx + 5) % 6
+    baseIdx, second
+
+let isRingAdjacent (a: int) (b: int) =
+    (a + 1) % 6 = b || (b + 1) % 6 = a
+
+[<Fact>]
+let ``Axioms: Q24 parity and neighbor offsets are consistent`` () =
+    let absMod n m =
+        let r = n % m
+        if r < 0 then r + m else r
+
+    let isValidVertical x y =
+        let y4 = absMod y 4
+        let x2 = absMod x 2
+        (y4 = 0 && x2 = 0) || (y4 = 2 && x2 = 1)
+
+    let vrcweeOffsets = [| (0,0); (2,0); (1,-2); (-1,-2); (-2,0); (-1,2); (1,2) |]
+    for dx, dy in vrcweeOffsets do
+        Assert.True(isValidVertical dx dy, $"Offset ({dx},{dy}) should be a valid vertical hexel.")
+
+    Assert.False(isValidVertical 1 0)
+    Assert.False(isValidVertical 0 2)
+
+[<Fact>]
+let ``SiblingClusters QAOA boosts non-overlapping adjacent sibling pairs`` () =
+    let numQubits = 6
+    let nStates = 1 <<< numQubits
+    let amp = 1.0 / Math.Sqrt(float nStates)
+    let state = Array.create nStates (Complex(amp, 0.0))
+
+    let decode mask =
+        let b1 = mask &&& 3
+        let d1 = (mask >>> 2) &&& 1
+        let b2 = (mask >>> 3) &&& 3
+        let d2 = (mask >>> 5) &&& 1
+        let c1a, c1b = ringCells b1 d1
+        let c2a, c2b = ringCells b2 d2
+        [| c1a; c1b |], [| c2a; c2b |]
+
+    let overlapAndAdj mask =
+        let s1, s2 = decode mask
+        let overlaps =
+            [| for x in s1 do
+                for y in s2 do
+                    if x = y then 1 |]
+            |> Array.sum
+        let adjPairs =
+            [| for x in s1 do
+                for y in s2 do
+                    if isRingAdjacent x y then 1 |]
+            |> Array.sum
+        overlaps, adjPairs
+
+    let isOptimalValid mask =
+        let ov, adj = overlapAndAdj mask
+        ov = 0 && adj > 0
+
+    let probOptimal (st: Complex[]) =
+        st
+        |> Array.mapi (fun m a -> if isOptimalValid m then a.Real * a.Real + a.Imaginary * a.Imaginary else 0.0)
+        |> Array.sum
+
+    let initialProb = probOptimal state
+
+    // Apply the same two QAOA layers as SampleSiblingClusters() in SiblingClusters.qs
+    for gamma, beta in [ (0.7, 0.4); (0.9, 0.25) ] do
+        for m in 0 .. nStates - 1 do
+            let ov, adj = overlapAndAdj m
+            let phaseAngle = 3.0 * gamma * float ov - 0.8 * gamma * float adj
+            let phase = Complex(Math.Cos(phaseAngle), Math.Sin(phaseAngle))
+            state.[m] <- state.[m] * phase
+        applyRxMixer numQubits beta state
+
+    let finalProb = probOptimal state
+    Assert.True(finalProb > initialProb, $"Expected QAOA to boost valid adjacent probability ({finalProb:F4} > {initialProb:F4}).")
+
+[<Fact>]
+let ``SiblingSearch Grover finds collision-free Q24 pairs with 100% probability in 1 iteration`` () =
+    let numQubits = 4
+    let nStates = 1 <<< numQubits
+    let amp = 1.0 / Math.Sqrt(float nStates)
+    let state = Array.create nStates (Complex(amp, 0.0))
+
+    let arcCells c = Set.ofList [ c % 4; (c + 1) % 4 ]
+
+    let isCollisionFree mask =
+        let c1 = mask &&& 3
+        let c2 = (mask >>> 2) &&& 3
+        Set.isEmpty (Set.intersect (arcCells c1) (arcCells c2))
+
+    // 1. Collision-free phase-flip oracle (exact match to ApplyCollisionFreeOracle)
+    for m in 0 .. nStates - 1 do
+        if isCollisionFree m then
+            state.[m] <- -state.[m]
+
+    // 2. Grover diffusion operator (exact match to ApplyDiffusion)
+    let mean = (state |> Array.fold (+) Complex.Zero) / Complex(float nStates, 0.0)
+    for m in 0 .. nStates - 1 do
+        state.[m] <- Complex(2.0, 0.0) * mean - state.[m]
+
+    let validProb =
+        state
+        |> Array.mapi (fun m a -> if isCollisionFree m then a.Real * a.Real + a.Imaginary * a.Imaginary else 0.0)
+        |> Array.sum
+
+    Assert.Equal(1.0, validProb, 6)

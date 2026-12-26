@@ -1,5 +1,7 @@
-# Q# / QDK build & output artifacts
+# Q# / QDK & .NET test build artifacts
 target/
+bin/
+obj/
 *.qir
 *.ll
 *.bc

@@ -8,7 +8,7 @@ Each sibling $i \in \{1 \dots n\}$ carries compact decision registers, paired wi
 
 - **Base Register $|b_i\rangle$:** Superposition over candidate starting hexels along the parent coxel's exposed boundary.
 - **Operator / `Sqn` Register $|\text{op}_i\rangle$:** Superposition over `Q24` sequence operators (or per-step neighbor directions) driving sibling $i$'s expansion.
-- **Shared Lattice Workspace $|L\rangle$:** A bounded patch of `Hxl` sites (governed by the fixed parity and `AdjacentHexels` rules in `src/Hyquan.Core/src/Axioms.qs`) that tracks which sibling claims each cell.
+- **Shared Lattice Workspace $|L\rangle$:** A bounded patch of `Hxl` sites (governed by the fixed parity and `AdjacentHexels` rules in `src/Axioms.qs`) that tracks which sibling claims each cell.
 
 ## 2. Coherent Growth & Sibling Entanglement ("Viveka")
 
@@ -46,6 +46,6 @@ within {
 
 ## 6. Current Prototypes
 
-- **[SiblingClusters.qs](../src/Hyquan.Core/src/SiblingClusters.qs) (`SampleSiblingClusters`):** 18-qubit QAOA on a 6-hexel ring around a parent `(0, 0)` using `Controlled R1` phases for collision penalties and neighbor-adjacency rewards.
-- **[SiblingSearch.qs](../src/Hyquan.Core/src/SiblingSearch.qs) (`SampleSiblingGrover`):** 17-qubit Grover / amplitude amplification over 2-sibling `Q24` sequence choices using a `within / apply` collision-free phase oracle.
-- Both decode measured states back to `(x, y)` coordinates via `AdjacentHexels` in [Axioms.qs](../src/Hyquan.Core/src/Axioms.qs).
+- **[SiblingClusters.qs](../src/SiblingClusters.qs) (`SampleSiblingClusters`):** 18-qubit QAOA on a 6-hexel ring around a parent `(0, 0)` using `Controlled R1` phases for collision penalties and neighbor-adjacency rewards.
+- **[SiblingSearch.qs](../src/SiblingSearch.qs) (`SampleSiblingGrover`):** 17-qubit Grover / amplitude amplification over 2-sibling `Q24` sequence choices using a `within / apply` collision-free phase oracle.
+- Both decode measured states back to `(x, y)` coordinates via `AdjacentHexels` in [Axioms.qs](../src/Axioms.qs).
