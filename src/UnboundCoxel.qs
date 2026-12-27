@@ -1,6 +1,7 @@
 namespace Hyquan.Quantum {
     open Microsoft.Quantum.Convert;
     open Microsoft.Quantum.Intrinsic;
+    open Microsoft.Quantum.Math;
     open Microsoft.Quantum.Measurement;
 
     /// Applies the orientation-agnostic compactness term over undirected lattice edges:
@@ -118,5 +119,90 @@ namespace Hyquan.Quantum {
         let (coords, edges) = patch!;
         let bits = RunUnboundCoxelQaoa(edges, Length(coords), 50, [0.50, 0.50], [0.80, 0.80], 4.0, 1.0);
         return DecodeFlatSelection(patch, bits);
+    }
+
+    // --- Hamming-Weight-Preserving XY-Mixer + Dicke-State QAOA (no ApplyAreaPenalty needed) ---
+
+    /// Applies the two-qubit Split-and-Cyclic-Shift (SCS) gate step used by Bärtschi-Eidenbenz
+    /// Dicke-state preparation.
+    operation ApplyScsStep(qs : Qubit[], n : Int, k : Int) : Unit is Adj + Ctl {
+        // Two-qubit block between qubits (n-2) and (n-1)
+        let theta1 = 2.0 * ArcCos(Sqrt(1.0 / IntAsDouble(n)));
+        within {
+            CNOT(qs[n - 2], qs[n - 1]);
+        } apply {
+            Controlled Ry([qs[n - 1]], (theta1, qs[n - 2]));
+        }
+
+        // Three-qubit blocks for l = 2 .. k
+        for l in 2 .. k {
+            if n - l - 1 >= 0 {
+                let thetaL = 2.0 * ArcCos(Sqrt(IntAsDouble(l) / IntAsDouble(n)));
+                within {
+                    CNOT(qs[n - l - 1], qs[n - 1]);
+                } apply {
+                    Controlled Ry([qs[n - 1], qs[n - l]], (thetaL, qs[n - l - 1]));
+                }
+            }
+        }
+    }
+
+    /// Prepares the uniform Dicke state |D_k^n⟩ over all C(n, k) bitstrings with exact Hamming weight k.
+    /// Restricts QAOA evolution strictly to exact-area layouts, eliminating ApplyAreaPenalty entirely.
+    operation PrepareDickeState(qs : Qubit[], target : Int) : Unit is Adj + Ctl {
+        let n = Length(qs);
+        // Start in |0...01...1⟩ (last `target` qubits set to |1⟩).
+        for i in n - target .. n - 1 {
+            X(qs[i]);
+        }
+        // Apply SCS_{m, k} descending from m = n down to 2.
+        for m in n .. -1 .. 2 {
+            let k = if target < m { target } else { m };
+            ApplyScsStep(qs[0 .. m - 1], m, k);
+        }
+    }
+
+    /// Applies the Hamming-weight-preserving XY mixer exp(-i * beta * (X_u X_v + Y_u Y_v))
+    /// along every undirected lattice edge (u, v).
+    operation ApplyXYMixer(qs : Qubit[], edges : (Int, Int)[], beta : Double) : Unit is Adj + Ctl {
+        for (u, v) in edges {
+            Rxx(2.0 * beta, qs[u], qs[v]);
+            Ryy(2.0 * beta, qs[u], qs[v]);
+        }
+    }
+
+    /// Runs a p-layer exact-area XY-mixer QAOA circuit initialized in |D_target^numCells⟩.
+    /// Uses only O(|E|) Rzz/Rxx/Ryy gates per layer instead of O(n^2) all-to-all area-penalty gates.
+    operation RunUnboundCoxelXYQaoa(
+        edges : (Int, Int)[],
+        numCells : Int,
+        target : Int,
+        gammas : Double[],
+        betas : Double[],
+        compactnessWeight : Double
+    ) : Result[] {
+        use qs = Qubit[numCells];
+        PrepareDickeState(qs, target);
+        for layer in 0 .. Length(gammas) - 1 {
+            ApplyCompactnessCost(qs, edges, gammas[layer], compactnessWeight);
+            ApplyXYMixer(qs, edges, betas[layer]);
+        }
+        return MResetEachZ(qs);
+    }
+
+    /// Local runnable prototype: radius-2 pointy-top (VR) patch (19 qubits), exact area 12 via XY mixer.
+    operation SampleUnboundCoxelRadius2XY() : PointyCoord[] {
+        let patch = BuildPointyPatch(2);
+        let (coords, edges) = patch!;
+        let bits = RunUnboundCoxelXYQaoa(edges, Length(coords), 12, [-0.40, 0.80], [0.10, -0.10], 1.0);
+        return DecodePointySelection(patch, bits);
+    }
+
+    /// Resource-estimation entry point: radius-4 pointy-top (VR) patch (61 qubits), exact area 50 via XY mixer.
+    operation SampleUnboundCoxel50XY() : PointyCoord[] {
+        let patch = BuildPointyPatch(4);
+        let (coords, edges) = patch!;
+        let bits = RunUnboundCoxelXYQaoa(edges, Length(coords), 50, [-0.40, 0.80], [0.10, -0.10], 1.0);
+        return DecodePointySelection(patch, bits);
     }
 }

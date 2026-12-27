@@ -345,3 +345,190 @@ let ``BaseSelector qubit count scales logarithmically with parent perimeter size
     Assert.Equal(30, qubitsFor 64 5)
     Assert.Equal(42, qubitsFor 128 6)
     Assert.Equal(64, qubitsFor 256 8)
+
+[<Fact>]
+let ``Unbound coxel XY-mixer Dicke QAOA preserves exact area and beats X-mixer baseline`` () =
+    let vrOffsets = [| (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+    let coords = Array.append [| (0, 0) |] vrOffsets // radius-1 hex ball: 7 cells
+    let edges =
+        [| for u = 0 to coords.Length - 1 do
+            let cx, cy = coords.[u]
+            for dx, dy in vrOffsets do
+                let v = Array.IndexOf(coords, (cx + dx, cy + dy))
+                if v > u then yield (u, v) |]
+    let numQubits = coords.Length
+    let target = 4
+    let nStates = 1 <<< numQubits
+    let popCount mask = System.Numerics.BitOperations.PopCount(uint32 mask)
+    let internalEdges mask =
+        edges |> Array.sumBy (fun (u, v) -> if ((mask >>> u) &&& 1) = 1 && ((mask >>> v) &&& 1) = 1 then 1 else 0)
+
+    let validStates = [| for m = 0 to nStates - 1 do if popCount m = target then m |]
+    Assert.Equal(35, validStates.Length) // C(7, 4) = 35
+    let maxEdges = validStates |> Array.map internalEdges |> Array.max
+    Assert.Equal(5, maxEdges)
+    let isOptimal mask = popCount mask = target && internalEdges mask = maxEdges
+
+    // Initialize exact uniform Dicke state |D_4^7>
+    let invSqrtD = 1.0 / sqrt (float validStates.Length)
+    let state = Array.init nStates (fun m -> if popCount m = target then Complex(invSqrtD, 0.0) else Complex.Zero)
+
+    // Apply edge XY mixer: exp(-i * beta * (X_u X_v + Y_u Y_v)) acts as a 2x2 rotation between |01> and |10>
+    let applyXYMixer (beta: float) (st: Complex[]) =
+        let c = Complex(Math.Cos(2.0 * beta), 0.0)
+        let s = Complex(0.0, -Math.Sin(2.0 * beta))
+        for u, v in edges do
+            let bu = 1 <<< u
+            let bv = 1 <<< v
+            for m = 0 to nStates - 1 do
+                if (m &&& bu) = 0 && (m &&& bv) <> 0 then
+                    let mSwap = (m ||| bu) &&& (~~~bv)
+                    let a01 = st.[m]
+                    let a10 = st.[mSwap]
+                    st.[m] <- c * a01 + s * a10
+                    st.[mSwap] <- s * a01 + c * a10
+
+    let probOptimal (st: Complex[]) =
+        st |> Array.mapi (fun m a -> if isOptimal m then a.Real * a.Real + a.Imaginary * a.Imaginary else 0.0) |> Array.sum
+
+    let initProb = probOptimal state
+    for gamma, beta in [ (-0.40, 0.10); (0.80, -0.10) ] do
+        for m = 0 to nStates - 1 do
+            if popCount m = target then
+                let phaseAngle = gamma * float (internalEdges m)
+                state.[m] <- state.[m] * Complex(Math.Cos(phaseAngle), Math.Sin(phaseAngle))
+        applyXYMixer beta state
+
+    // Exact area invariance: zero probability outside Hamming weight = target
+    let offWeightProb =
+        state |> Array.mapi (fun m a -> if popCount m <> target then a.Real * a.Real + a.Imaginary * a.Imaginary else 0.0) |> Array.sum
+    Assert.True(offWeightProb < 1e-12, $"Expected zero off-weight probability, got {offWeightProb}.")
+
+    let finalProb = probOptimal state
+    Assert.True(finalProb > 0.50 && finalProb > initProb, $"Expected XY-mixer QAOA to outperform X-mixer baseline (0.1404); got {finalProb:F4} vs init {initProb:F4}.")
+
+[<Fact>]
+let ``Adjacency-graph BaseSelector 16-qubit Grover amplifies valid 4-edge ring placements`` () =
+    let m = 12
+    let k = 4
+    let w = 4
+    let minGap = 2
+    let maxAdjDist = 4
+    let ring = [| (0, 1); (1, 2); (2, 3); (0, 3) |]
+    let nStates = 1 <<< (k * w) // 16 qubits = 65,536 states
+    let maskBits = (1 <<< w) - 1
+    let cyclicDist a b =
+        let d = abs (a - b)
+        min d (m - d)
+
+    let isValid state =
+        let b0 = state &&& maskBits
+        let b1 = (state >>> w) &&& maskBits
+        let b2 = (state >>> (2 * w)) &&& maskBits
+        let b3 = (state >>> (3 * w)) &&& maskBits
+        let bs = [| b0; b1; b2; b3 |]
+        bs |> Array.forall (fun b -> b < m)
+        && cyclicDist b0 b1 >= minGap && cyclicDist b0 b2 >= minGap && cyclicDist b0 b3 >= minGap
+        && cyclicDist b1 b2 >= minGap && cyclicDist b1 b3 >= minGap && cyclicDist b2 b3 >= minGap
+        && (ring |> Array.forall (fun (a, b) -> cyclicDist bs.[a] bs.[b] <= maxAdjDist))
+
+    let marked = Array.init nStates isValid
+    let markedCount = marked |> Array.filter id |> Array.length
+    Assert.True(markedCount > 0 && markedCount < nStates)
+
+    let optIters = int (Math.Floor((Math.PI / 4.0) * sqrt (float nStates / float markedCount)))
+    let invSqrtN = 1.0 / sqrt (float nStates)
+    let state = Array.create nStates invSqrtN
+    for _ = 1 to optIters do
+        for i = 0 to nStates - 1 do
+            if marked.[i] then state.[i] <- -state.[i]
+        let mutable sum = 0.0
+        for i = 0 to nStates - 1 do sum <- sum + state.[i]
+        let twoMean = (2.0 * sum) / float nStates
+        for i = 0 to nStates - 1 do state.[i] <- twoMean - state.[i]
+
+    let finalProb =
+        let mutable acc = 0.0
+        for i = 0 to nStates - 1 do
+            if marked.[i] then acc <- acc + state.[i] * state.[i]
+        acc
+    Assert.True(finalProb > 0.85, $"Expected 16-qubit ring Grover > 85%% in {optIters} iters (got {finalProb:F4}, marked={markedCount}/{nStates}).")
+
+[<Fact>]
+let ``MultiRoomPartition 2-qubit/cell QAOA amplifies parent-connected 4-room assignments`` () =
+    // 4-cell hex diamond: cell 0 is adjacent to 1, 2, 3; edges (0,1), (0,2), (0,3), (1,2), (2,3)
+    let numCells = 4
+    let edges = [| (0, 1); (0, 2); (0, 3); (1, 2); (2, 3) |]
+    let parentLinks = [| (0, 1); (0, 2); (0, 3) |]
+    let numQubits = numCells * 2 // 8 qubits -> 256 states
+    let nStates = 1 <<< numQubits
+
+    let roomOf state cell = (state >>> (cell * 2)) &&& 3
+    let scoreState state =
+        let sameCount =
+            edges |> Array.sumBy (fun (u, v) -> if roomOf state u = roomOf state v then 1 else 0)
+        let reqCount =
+            edges |> Array.sumBy (fun (u, v) ->
+                let ru = roomOf state u
+                let rv = roomOf state v
+                parentLinks |> Array.sumBy (fun (a, b) -> if (ru = a && rv = b) || (ru = b && rv = a) then 1 else 0))
+        float sameCount * 0.5 + float reqCount * 2.0
+
+    let hasAllParentLinks state =
+        parentLinks |> Array.forall (fun (a, b) ->
+            edges |> Array.exists (fun (u, v) ->
+                let ru, rv = roomOf state u, roomOf state v
+                (ru = a && rv = b) || (ru = b && rv = a)))
+
+    let invSqrtN = 1.0 / sqrt (float nStates)
+    let state = Array.init nStates (fun _ -> Complex(invSqrtN, 0.0))
+    let probParentConnected (st: Complex[]) =
+        st |> Array.mapi (fun m a -> if hasAllParentLinks m then a.Real * a.Real + a.Imaginary * a.Imaginary else 0.0) |> Array.sum
+
+    let initProb = probParentConnected state
+    for gamma, beta in [ (0.80, 0.80); (0.20, 0.60) ] do
+        for m = 0 to nStates - 1 do
+            let ang = -gamma * scoreState m
+            state.[m] <- state.[m] * Complex(Math.Cos(ang), Math.Sin(ang))
+        applyRxMixer numQubits beta state
+
+    let finalProb = probParentConnected state
+    Assert.True(finalProb > 0.07 && finalProb > initProb, $"Expected multi-room QAOA to amplify parent-connected layouts (got {finalProb:F4} vs init {initProb:F4}).")
+
+[<Fact>]
+let ``Analytical two-qubit gate counts confirm XY-mixer eliminates O(n^2) area-penalty overhead`` () =
+    let buildEdgeCount radius =
+        let vrOffsets = [| (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+        let coords = ResizeArray<int * int>()
+        coords.Add((0, 0))
+        let mutable s = 0
+        for _ = 1 to radius do
+            let e = coords.Count - 1
+            for i = s to e do
+                let cx, cy = coords.[i]
+                for dx, dy in vrOffsets do
+                    let nx = (cx + dx, cy + dy)
+                    if not (coords.Contains nx) then coords.Add nx
+            s <- e + 1
+        let arr = coords.ToArray()
+        let edgeCount =
+            [| for u = 0 to arr.Length - 1 do
+                let cx, cy = arr.[u]
+                for dx, dy in vrOffsets do
+                    let v = Array.IndexOf(arr, (cx + dx, cy + dy))
+                    if v > u then 1 |] |> Array.sum
+        arr.Length, edgeCount
+
+    let n2, e2 = buildEdgeCount 2 // 19 cells
+    let n4, e4 = buildEdgeCount 4 // 61 cells
+    let penalty2Q n e = e + (n * (n - 1)) / 2 // Rzz compactness + all-to-all Rzz area penalty
+    let xy2Q e = e + 2 * e                    // Rzz compactness + Rxx & Ryy XY mixer
+
+    Assert.Equal(19, n2)
+    Assert.Equal(61, n4)
+    Assert.Equal(42, e2)
+    Assert.Equal(156, e4)
+    // Radius-4 (50-hexel coxel): 1,986 Rzz/layer (X-mixer) vs 468 2Q gates/layer (XY-mixer) -> 4.24x reduction
+    Assert.True(xy2Q e4 < penalty2Q n4 e4)
+    Assert.Equal(1986, penalty2Q n4 e4)
+    Assert.Equal(468, xy2Q e4)

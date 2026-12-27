@@ -93,11 +93,10 @@ namespace Hyquan.Quantum {
             for i in 0 .. k - 1 {
                 ApplyInBoundsCheck(regs[i], boundarySize, inBoundsFlags[i]);
             }
-            mutable p = 0;
             for i in 0 .. k - 1 {
                 for j in i + 1 .. k - 1 {
+                    let p = i * k - (i * (i + 1)) / 2 + (j - i - 1);
                     ApplyPairSeparationCheck(regs[i], regs[j], boundarySize, minGap, pairFlags[p]);
-                    p += 1;
                 }
             }
             X(phaseTarget);
@@ -163,5 +162,107 @@ namespace Hyquan.Quantum {
     /// Classical space P(128, 6) ~ 3.8e12; quantum register: 6 * 7 = 42 qubits.
     operation EstimateBaseSelectorLarge() : Int[] {
         return RunBaseSelectorGrover(6, 7, 128, 1, 1);
+    }
+
+    // --- Adjacency-Graph-Aware Base Selector (e.g. 4-edge ring [(0,1),(1,2),(2,3),(0,3)]) ---
+
+    /// Flips `flag` if and only if two base registers encode distinct indices within cyclic
+    /// perimeter distance <= `maxAdjDist` (so the corresponding child wedges can meet around the parent).
+    operation ApplyPairAdjacencyCheck(
+        regA : Qubit[],
+        regB : Qubit[],
+        boundarySize : Int,
+        maxAdjDist : Int,
+        flag : Qubit
+    ) : Unit is Adj + Ctl {
+        let w = Length(regA);
+        let combined = regA + regB;
+        let maxStates = 1 <<< w;
+        for a in 0 .. boundarySize - 1 {
+            for b in 0 .. boundarySize - 1 {
+                if a < maxStates and b < maxStates and a != b {
+                    if CyclicPerimeterDistance(a, b, boundarySize) <= maxAdjDist {
+                        let packed = a + (b <<< w);
+                        ApplyOnInt(packed, X, combined, flag);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Phase oracle marking child base tuples where:
+    ///   1. Every index is strictly in [0 .. boundarySize - 1] (touches the parent boundary).
+    ///   2. Every pair is distinct with cyclic distance >= `minGap`.
+    ///   3. Every required sibling edge (a, b) in `requiredEdges` has cyclic distance <= `maxAdjDist`.
+    operation ApplyAdjacencyGraphBaseOracle(
+        regs : Qubit[][],
+        boundarySize : Int,
+        minGap : Int,
+        requiredEdges : (Int, Int)[],
+        maxAdjDist : Int
+    ) : Unit is Adj + Ctl {
+        let k = Length(regs);
+        let numPairs = (k * (k - 1)) / 2;
+        let numReq = Length(requiredEdges);
+        use inBoundsFlags = Qubit[k];
+        use pairFlags = Qubit[numPairs];
+        use adjFlags = Qubit[numReq];
+        use phaseTarget = Qubit();
+
+        within {
+            for i in 0 .. k - 1 {
+                ApplyInBoundsCheck(regs[i], boundarySize, inBoundsFlags[i]);
+            }
+            for i in 0 .. k - 1 {
+                for j in i + 1 .. k - 1 {
+                    let p = i * k - (i * (i + 1)) / 2 + (j - i - 1);
+                    ApplyPairSeparationCheck(regs[i], regs[j], boundarySize, minGap, pairFlags[p]);
+                }
+            }
+            for e in 0 .. numReq - 1 {
+                let (a, b) = requiredEdges[e];
+                ApplyPairAdjacencyCheck(regs[a], regs[b], boundarySize, maxAdjDist, adjFlags[e]);
+            }
+            X(phaseTarget);
+            H(phaseTarget);
+        } apply {
+            Controlled X(inBoundsFlags + pairFlags + adjFlags, phaseTarget);
+        }
+    }
+
+    /// Runs Grover search for base tuples satisfying both spacing (`minGap`) and a required sibling
+    /// adjacency graph (`requiredEdges` within `maxAdjDist` along the parent boundary ring).
+    operation RunAdjacencyGraphBaseSelectorGrover(
+        numBases : Int,
+        indexBits : Int,
+        boundarySize : Int,
+        minGap : Int,
+        requiredEdges : (Int, Int)[],
+        maxAdjDist : Int,
+        iterations : Int
+    ) : Int[] {
+        let totalQubits = numBases * indexBits;
+        use allQubits = Qubit[totalQubits];
+        let regs = Chunks(indexBits, allQubits);
+
+        ApplyToEachCA(H, allQubits);
+        for _ in 1 .. iterations {
+            ApplyAdjacencyGraphBaseOracle(regs, boundarySize, minGap, requiredEdges, maxAdjDist);
+            ApplyBaseGroverDiffusion(allQubits);
+        }
+
+        mutable chosen = [];
+        for reg in regs {
+            let bits = MResetEachZ(reg);
+            chosen += [ResultArrayAsInt(bits)];
+        }
+        return chosen;
+    }
+
+    /// Runnable 16-qubit prototype matching the 4-edge ring benchmark [(0,1);(1,2);(2,3);(0,3)]
+    /// on a 12-cell parent boundary (4 bases * 4 qubits = 16 qubits).
+    operation SampleRingBaseSelector() : Int[] {
+        let ring = [(0, 1), (1, 2), (2, 3), (0, 3)];
+        return RunAdjacencyGraphBaseSelectorGrover(4, 4, 12, 2, ring, 4, 3);
     }
 }

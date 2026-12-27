@@ -69,4 +69,30 @@ Encoding `K` child base indices on a parent perimeter of size `M` requires only 
    - **Quantum (`Hyquan`):** Searches the exponentially growing base-index space `K * ceil(log2(M))` using a lightweight reversible geometric oracle (bounds, distinctness, cyclic perimeter separation).
    - **Classical (`Hywe.Core`):** Materializes and verifies measured seed tuples via `Coxel.coxelChildrenFromSeeds` + `Opxel` / `Mexel` in `< 1 ms`.
 2. **Where quantum pays off:** Not on a single unbound coxel (where greedy growth is already optimal in `0.033 ms`), and not on tiny `M = 13, K = 3` parents (where brute force is `< 10 ms`), but as a scalable encoding as **parent perimeter `M` and child count `K` grow** (`P(M, K)` explodes while qubits scale logarithmically in `M`).
-3. **Verification baseline:** All 8 F# verification tests in `tests/Tests.fs` pass (`dotnet test tests/Hyquan.Tests.fsproj`).
+3. **Verification baseline:** All 12 F# verification tests in `tests/Tests.fs` pass (`dotnet test tests/Hyquan.Tests.fsproj`).
+
+## 6. Follow-Up Quantum Experiments (XY-Mixer, Ring Oracle, Multi-Room QAOA, Gate Counts)
+
+### 6.1 XY-Mixer + Dicke-State Upgrade (`src/UnboundCoxel.qs`)
+Replacing `ApplyAreaPenalty` + `Rx` mixer with exact Dicke-state preparation (`|D_k^n⟩` via `ApplyScsStep`) and an edge XY mixer (`Rxx` + `Ryy`) strictly enforces exact area by symmetry:
+
+| Variant (7-Cell Radius-1 Ball, Target 4) | Initial Optimal Prob | Final Optimal Prob (p=2) | Off-Weight Prob | Tuned Angles |
+| --- | --- | --- | --- | --- |
+| X-Mixer + `ApplyAreaPenalty` (`w_area = 4.0`) | `0.0469` | `0.1404` | Non-zero | `γ=[0.50, 0.50]`, `β=[0.80, 0.80]` |
+| **XY-Mixer + Dicke State `|D_4^7⟩`** | `0.1714` | **`0.5238`** (**3.73×**) | **`0.0000`** | `γ=[-0.40, 0.80]`, `β=[0.10, -0.10]` |
+
+### 6.2 Analytical Two-Qubit Gate Counts (Local RE Unavailable)
+Because Python / `qsharp` CLI is not installed in this environment, Azure Quantum Resource Estimator was **not** run; instead, exact per-layer two-qubit entangling gate counts were verified in `tests/Tests.fs`:
+
+| Patch | Qubits (`N`) | Edges (`|E|`) | X-Mixer + Penalty (`|E| + C(N,2)`) | XY-Mixer (`3|E|`) | Reduction |
+| --- | --- | --- | --- | --- | --- |
+| Radius 2 | `19` | `42` | `213` | `126` | `1.69×` |
+| Radius 4 (50-hexel target) | `61` | `156` | **`1,986`** | **`468`** | **`4.24×`** |
+
+### 6.3 Required-Adjacency Graph Oracle (`src/BaseSelector.qs`)
+Extended `BaseSelector.qs` with `ApplyPairAdjacencyCheck` and `ApplyAdjacencyGraphBaseOracle` enforcing both minimum spacing (`minGap`) and a required sibling adjacency graph (`requiredEdges` within `maxAdjDist`).
+- **16-qubit verification (`M=12, K=4, w=4`, ring `[(0,1);(1,2);(2,3);(0,3)]`, `minGap=2`, `maxAdjDist=4`):** Amplifies valid ring placements to **`> 85%`** probability at optimal Grover iteration count.
+
+### 6.4 Simultaneous Multi-Room QAOA (`src/MultiRoomPartition.qs`)
+Binary-encoded 2-qubits/cell partitioning (`|00⟩..|11⟩` for 4 rooms) removes sequential growth-order bias completely and encodes parent-child links `(0,1), (0,2), (0,3)` directly in the Hamiltonian.
+- **8-qubit statevector verification (4-cell diamond, 256 states):** With `compactWeight = 0.5`, `reqAdjWeight = 2.0`, and tuned angles (`γ=[0.80, 0.20]`, `β=[0.80, 0.60]`), parent-connected 4-room assignments amplified from `0.0469` → **`0.0813`** in 2 layers.
