@@ -1,0 +1,72 @@
+# 06 — From-Scratch Q# Encodings & Hybrid Observations
+
+Observations from rebuilding the spatial problem directly in Q#—keeping only integer **Hygrid coordinates**, **lattice adjacency**, and the **pointy-top (`VR`) / flat-top (`HR`)** orientation split as fixed axioms.
+
+## 1. Upstream `Hywe.Core` Improvements Triggered by This Work
+
+Two findings moved directly upstream into `Hywe.Core` (commits `9704c9d` and `66ef8bd` on `updates`):
+
+1. **Angular sector seed selection (`Coxel.selectChildSeeds`):** Replaced degree-sorted `chunkBySize` (which could cluster seeds on one side of a parent) with contiguous angular sectors around the host centroid and host-aware open-neighbor counting.
+2. **Opt-in SA base-seed optimizer (`Opxel.optimizeChildBases`):** Relocated out of `Mexel` to keep `Mexel` evaluation-only, taking an optional `ScoreFn` callback with a fast built-in area + compactness + exposure heuristic when `None`.
+
+On the 24-hexel parent → 4 × 25-hexel children ring benchmark `[(0,1); (1,2); (2,3); (0,3)]`:
+
+| Strategy | Cells Created | Required Adjacencies |
+| --- | --- | --- |
+| Previous `Coxel.coxelChildren` | 75 / 100 | 1 / 4 |
+| Upgraded `Coxel.coxelChildren` (angular sectors + host-aware open count) | **100 / 100** | **3 / 4** |
+| `Opxel.optimizeChildBases` (SA, 80 evals, built-in or `Mexel` scorer) | **100 / 100** | **4 / 4** |
+
+## 2. Typed Integer Hygrid Patches (`src/Hygrid.qs`)
+
+- Both orientations share the exact same canonical undirected hex-ball topology (radius `1→7`, `2→19`, `3→37`, `4→61` cells).
+- Flat-top (`HR`) offsets are the exact `(dx, dy)` transpose of pointy-top (`VR`) offsets.
+- Separate Q# `newtype` wrappers (`PointyCoord` / `PointyPatch` vs. `FlatCoord` / `FlatPatch`) enforce **compile-time separation** so `VR` and `HR` coordinates cannot be mixed accidentally, while QAOA circuits stay orientation-agnostic over qubit indices.
+
+## 3. Single Unbound 50-Hexel Coxel (`src/UnboundCoxel.qs`)
+
+Modeling a single unbound coxel as an occupancy bitstring over a radius-4 hex ball (61 cells = 61 qubits) with `H = areaWeight * (sum x_v - target)^2 - compactnessWeight * sum_{(u,v) in E} x_u x_v`:
+
+| Metric (50-Hexel Unbound) | `Hywe.Core` (`Coxel.coxel`) | `Hyquant` Ground State (`r=4`) |
+| --- | --- | --- |
+| Cells | `50` | `50` |
+| Internal shared edges | `125` | `125` |
+| Outer perimeter edges | `50` | `50` |
+| Compactness Index ($4\pi A/P^2$) | `0.2513` | `0.2513` |
+| Runtime | `~0.033 ms` (deterministic) | Requires Resource Estimator / QPU ($2^{61}$ amplitudes) |
+
+**Key findings:**
+1. **Weight invariant caught by testing:** `areaWeight` must exceed `3 × compactnessWeight` (`areaWeight = 4.0`, `compactnessWeight = 1.0`); at `1.5`, a 5-cell state beat the 4-cell target energy on the 7-cell test patch (`-5.5` vs. `-5.0`).
+2. **Tuned 2-layer QAOA angles (`gammas = [0.50, 0.50]`, `betas = [0.80, 0.80]`):** On the 7-cell radius-1 statevector test (`target = 4`), optimal probability amplified from `0.0469` → `0.1404` (~3×).
+3. **Verdict:** On a single unbound coxel, `Hywe.Core` is unbeatable in speed and determinism; the occupancy QAOA model is valuable as a **declarative Hamiltonian baseline** rather than a faster blob generator.
+
+## 4. Logarithmic-Qubit Grover Base Selection (`src/BaseSelector.qs`)
+
+Encoding `K` child base indices on a parent perimeter of size `M` requires only `K * ceil(log2(M))` qubits—**independent of child size**:
+
+| Parent Boundary `M` | Children `K` | Classical Space `P(M, K)` | Quantum Qubits | Grover Queries `~sqrt(P)` |
+| --- | --- | --- | --- | --- |
+| `13` (20-hexel parent) | `3` | `1,716` | **12** | `~41` |
+| `32` | `4` | `863,040` | **20** | `~929` |
+| `64` | `5` | `9.1 × 10^8` | **30** | `~30,200` |
+| `128` | `6` | `3.8 × 10^12` | **42** | `~1.9 × 10^6` |
+| `256` | `8` | `1.6 × 10^19` | **64** | `~4.0 × 10^9` |
+
+### Hybrid Benchmark — 20-Hexel Parent (`M = 13`) + 3 × 50-Hexel Children
+
+| Strategy | Cells | Mutual Adj | Perimeter | Compactness Index | `Mexel` Score |
+| --- | --- | --- | --- | --- | --- |
+| `Hywe.Core` (equidistant angular) | 150 / 150 | 3 / 3 | `102` | `0.2053` | `82.06` |
+| `Opxel.optimizeChildBases` (SA, 80 evals) | 150 / 150 | 3 / 3 | **`94`** | **`0.2418`** | `82.16` |
+| Hybrid Grover (`BaseSelector`, 20 shots, `[7; 0; 3]`) | 150 / 150 | 3 / 3 | **`94`** | **`0.2418`** | **`82.23`** |
+
+- **12-qubit Grover stats (`N = 4,096` states, `minGap = 3`):** `marked = 390 / 4,096` (~9.5%), `optIters = 2`, **`validProb = 100.00%`**.
+- **Key insight:** Even for an unbound 20-hexel parent with 3 identical 50-hexel children, strict equidistant bases are **not** optimal—shifting off 120° symmetry shaved 8 perimeter edges (`+17.8%` compactness).
+
+## 5. Summary Conclusions
+
+1. **Best hybrid split (`Hyquan` ↔ `Hywe.Core`):**
+   - **Quantum (`Hyquan`):** Searches the exponentially growing base-index space `K * ceil(log2(M))` using a lightweight reversible geometric oracle (bounds, distinctness, cyclic perimeter separation).
+   - **Classical (`Hywe.Core`):** Materializes and verifies measured seed tuples via `Coxel.coxelChildrenFromSeeds` + `Opxel` / `Mexel` in `< 1 ms`.
+2. **Where quantum pays off:** Not on a single unbound coxel (where greedy growth is already optimal in `0.033 ms`), and not on tiny `M = 13, K = 3` parents (where brute force is `< 10 ms`), but as a scalable encoding as **parent perimeter `M` and child count `K` grow** (`P(M, K)` explodes while qubits scale logarithmically in `M`).
+3. **Verification baseline:** All 8 F# verification tests in `tests/Tests.fs` pass (`dotnet test tests/Hyquan.Tests.fsproj`).
