@@ -188,3 +188,160 @@ let ``ConvexSiblingClusters QAOA boosts compact non-overlapping adjacent 3-cell 
 
     let finalProb = probOptimal state
     Assert.True(finalProb > 0.30 && finalProb > initialProb, $"Expected tuned convexity QAOA to exceed 30%% (got {finalProb:F4} vs init {initialProb:F4}).")
+
+[<Fact>]
+let ``Typed Hygrid patches preserve parity, counts, and transpose isomorphism`` () =
+    let vrOffsets = [| (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+    let absMod n m =
+        let r = n % m
+        if r < 0 then r + m else r
+    let isValidVR (x, y) =
+        let ym = absMod y 4
+        let xm = absMod x 2
+        (ym = 0 && xm = 0) || (ym = 2 && xm = 1)
+    let isValidHR (x, y) =
+        let xm = absMod x 4
+        let ym = absMod y 2
+        (xm = 0 && ym = 0) || (xm = 2 && ym = 1)
+
+    let buildCanonicalBall radius =
+        let coords = ResizeArray<int * int>()
+        coords.Add((0, 0))
+        let mutable frontierStart = 0
+        for _ = 1 to radius do
+            let frontierEnd = coords.Count - 1
+            for idx = frontierStart to frontierEnd do
+                let cx, cy = coords.[idx]
+                for dx, dy in vrOffsets do
+                    let next = (cx + dx, cy + dy)
+                    if not (coords.Contains(next)) then coords.Add(next)
+            frontierStart <- frontierEnd + 1
+        let arr = coords.ToArray()
+        let edges =
+            [| for u = 0 to arr.Length - 1 do
+                let cx, cy = arr.[u]
+                for dx, dy in vrOffsets do
+                    let v = Array.IndexOf(arr, (cx + dx, cy + dy))
+                    if v > u then yield (u, v) |]
+        arr, edges
+
+    for radius, expectedCells in [ (1, 7); (2, 19); (3, 37); (4, 61) ] do
+        let pointy, edges = buildCanonicalBall radius
+        let flat = pointy |> Array.map (fun (x, y) -> (y, x))
+        Assert.Equal(expectedCells, pointy.Length)
+        Assert.Equal(expectedCells, (pointy |> Array.distinct).Length)
+        Assert.All(pointy, fun c -> Assert.True(isValidVR c))
+        Assert.All(flat, fun c -> Assert.True(isValidHR c))
+        Assert.All(edges, fun (u, v) -> Assert.True(u >= 0 && u < v && v < pointy.Length))
+        Assert.Equal(edges.Length, (edges |> Array.distinct).Length)
+
+[<Fact>]
+let ``Unbound coxel QAOA Hamiltonian amplifies compact connected target state`` () =
+    let vrOffsets = [| (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+    let coords = Array.append [| (0, 0) |] vrOffsets // radius-1 hex ball: 7 cells (7 qubits)
+    let edges =
+        [| for u = 0 to coords.Length - 1 do
+            let cx, cy = coords.[u]
+            for dx, dy in vrOffsets do
+                let v = Array.IndexOf(coords, (cx + dx, cy + dy))
+                if v > u then yield (u, v) |]
+
+    let numQubits = coords.Length
+    let target = 4
+    let nStates = 1 <<< numQubits
+    let internalEdges mask =
+        edges |> Array.sumBy (fun (u, v) -> if ((mask >>> u) &&& 1) = 1 && ((mask >>> v) &&& 1) = 1 then 1 else 0)
+    let popCount mask = System.Numerics.BitOperations.PopCount(uint32 mask)
+    let energy mask =
+        let diff = float (popCount mask - target)
+        4.0 * diff * diff - 1.0 * float (internalEdges mask)
+
+    let minEnergy = [| 0 .. nStates - 1 |] |> Array.minBy energy |> energy
+    let isOptimal mask = abs (energy mask - minEnergy) < 1e-9
+    // Ground state for 4 cells on a 7-cell hex ball has exact size 4 and 5 internal edges (energy = -5.0).
+    Assert.Equal(-5.0, minEnergy)
+    let optMasks = [| 0 .. nStates - 1 |] |> Array.filter isOptimal
+    Assert.All(optMasks, fun m ->
+        Assert.Equal(target, popCount m)
+        Assert.Equal(5, internalEdges m))
+
+    let invSqrtN = 1.0 / sqrt (float nStates)
+    let state = Array.init nStates (fun _ -> Complex(invSqrtN, 0.0))
+    let probOptimal (st: Complex[]) =
+        st |> Array.mapi (fun m a -> if isOptimal m then a.Real * a.Real + a.Imaginary * a.Imaginary else 0.0) |> Array.sum
+    let initProb = probOptimal state
+
+    for gamma, beta in [ (0.50, 0.80); (0.50, 0.80) ] do
+        for m = 0 to nStates - 1 do
+            let phaseAngle = -gamma * energy m
+            state.[m] <- state.[m] * Complex(Math.Cos(phaseAngle), Math.Sin(phaseAngle))
+        applyRxMixer numQubits beta state
+
+    let finalProb = probOptimal state
+    Assert.True(finalProb > 0.12 && finalProb > initProb, $"Expected QAOA to amplify compact target probability (got {finalProb:F4} vs init {initProb:F4}).")
+
+[<Fact>]
+let ``BaseSelector 12-qubit Grover amplifies valid well-spaced triples on M=13 boundary`` () =
+    let m = 13
+    let k = 3
+    let w = 4
+    let minGap = 3
+    let totalQubits = k * w // 12 qubits -> 4,096 states
+    let nStates = 1 <<< totalQubits
+    let maskBits = (1 <<< w) - 1
+
+    let cyclicDist a b =
+        let d = abs (a - b)
+        min d (m - d)
+
+    let isValid state =
+        let b0 = state &&& maskBits
+        let b1 = (state >>> w) &&& maskBits
+        let b2 = (state >>> (2 * w)) &&& maskBits
+        b0 < m && b1 < m && b2 < m
+        && cyclicDist b0 b1 >= minGap
+        && cyclicDist b1 b2 >= minGap
+        && cyclicDist b0 b2 >= minGap
+
+    let marked = Array.init nStates isValid
+    let markedCount = marked |> Array.filter id |> Array.length
+    Assert.True(markedCount > 0 && markedCount < nStates)
+
+    // Optimal Grover iteration count: floor(pi/4 * sqrt(N / M))
+    let optIters = int (Math.Floor((Math.PI / 4.0) * sqrt (float nStates / float markedCount)))
+    Assert.True(optIters >= 1)
+
+    // Exact 12-qubit Grover statevector simulation (real amplitudes suffice since oracle & diffusion are real).
+    let invSqrtN = 1.0 / sqrt (float nStates)
+    let state = Array.create nStates invSqrtN
+    let probValid (st: float[]) =
+        let mutable acc = 0.0
+        for i = 0 to nStates - 1 do
+            if marked.[i] then acc <- acc + st.[i] * st.[i]
+        acc
+
+    let initProb = probValid state
+    for _ = 1 to optIters do
+        // Phase oracle
+        for i = 0 to nStates - 1 do
+            if marked.[i] then state.[i] <- -state.[i]
+        // Diffusion about uniform superposition |s>
+        let mutable sum = 0.0
+        for i = 0 to nStates - 1 do
+            sum <- sum + state.[i]
+        let twoMean = (2.0 * sum) / float nStates
+        for i = 0 to nStates - 1 do
+            state.[i] <- twoMean - state.[i]
+
+    let finalProb = probValid state
+    Assert.True(finalProb > 0.85, $"Expected 12-qubit Grover to exceed 85%% valid probability in {optIters} iters (got {finalProb:F4} vs init {initProb:F4}, marked={markedCount}/{nStates}).")
+
+[<Fact>]
+let ``BaseSelector qubit count scales logarithmically with parent perimeter size`` () =
+    let qubitsFor m k =
+        let w = int (Math.Ceiling(Math.Log2(float m)))
+        k * w
+    Assert.Equal(12, qubitsFor 13 3)
+    Assert.Equal(30, qubitsFor 64 5)
+    Assert.Equal(42, qubitsFor 128 6)
+    Assert.Equal(64, qubitsFor 256 8)

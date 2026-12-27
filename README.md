@@ -3,6 +3,9 @@
 Pure Q# exploration of quantum-native discrete spatial algorithms inspired by `Hywe` (with zero external package dependencies):
 - **`src/Axioms.qs`:** Replicated fixed classical axioms from `Hywe.Core` (`Q24` sequences, 6-neighbor offsets, and lattice parity validation/snapping).
 - **`src/Primitives.qs`:** Reusable Q# control and uncomputation helpers (`ApplyOnInt`).
+- **`src/Hygrid.qs`:** Compile-time separated integer Hygrid coordinate patches (`PointyCoord`/`PointyPatch` for `VR` and `FlatCoord`/`FlatPatch` for `HR`), sharing a single canonical undirected hex-ball topology (`radius 1→7, 2→19, 3→37, 4→61`).
+- **`src/UnboundCoxel.qs`:** Orientation-agnostic occupancy-bitstring QAOA for unbound coxels (`ApplyCompactnessCost`, `ApplyAreaPenalty`, `ApplyOccupancyMixer`) with runnable radius-2 (19-qubit) and resource-estimation radius-4 (61-qubit, 50-hexel target) entry points.
+- **`src/BaseSelector.qs`:** Parameterized Grover base-seed selector over `K * ceil(log2(M))` qubits (logarithmic in parent perimeter size `M`) with reversible distinctness, bounds, and cyclic separation checks (`SampleBaseSelectorSmall` at 12 qubits; `EstimateBaseSelectorMedium`/`Large` at 30/42 qubits).
 - **`src/HexelWalk.qs`:** Single-hexel quantum walk and measurement prototype (Milestone 2).
 - **`src/SiblingClusters.qs`:** 2-sibling ring cluster QAOA with `within / apply` uncomputation, collision penalties, adjacency rewards, and `Axioms.qs` coordinate decoding (Milestones 3–4).
 - **`src/ConvexSiblingClusters.qs`:** 2-ring, 3-cell sibling cluster QAOA adding shape convexity rewards (compact triangles vs. elongated chains).
