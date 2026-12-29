@@ -94,13 +94,16 @@ Real **Azure Quantum Resource Estimator** runs from the VS Code **Microsoft Quan
 | Entry Point | Logical Search Qubits | T-Factory % | Physical Qubits | Runtime | T States / rQOPS |
 | --- | --- | --- | --- | --- | --- |
 | `SampleUnboundCoxel50Pointy()` (X-mixer + penalty) | `61` | `95.69 %` | `1,956,388` | `78 ms` | `21,470,589` |
-| **`SampleUnboundCoxel50XY()` (Dicke + XY-mixer)** | `61` | **`72.94 %`** | **`394,856`** (**4.95× fewer**) | `611 ms` | `19,473,685` |
+| `SampleUnboundCoxel50XY()` (Dicke + XY-mixer) | `61` | `72.94 %` | `394,856` (**4.95× fewer**) | `611 ms` | `19,473,685` |
+| **`SampleUnboundCoxel50Ring4XY()` (Ring-4 boundary-only)** | **`24`** | `92.38 %` | **`389,700`** (**5.02× fewer**) | **`53 ms`** (**11.5× faster vs. full XY**) | **`11,000,000`** |
 | **`EstimateBaseSelectorMedium()` (`M=64, K=5`, 1 iter)** | `30` | `75.29 %` | **`192,858`** | **`4 ms`** | `27,115,385` |
 | **`EstimateBaseSelectorLarge()` (`M=128, K=6`, 1 iter)** | `42` | **`59.17 %`** | **`212,690`** | **`8 ms`** | `32,166,667` |
+| **`SampleMultiRoomPartition7()` (7 cells, 4 rooms, p=2)** | **`14`** | `93.16 %` | **`309,150`** | **`41 ms`** | **`7,833,334`** |
 
 **Key Resource Estimator takeaways:**
 1. **XY-mixer pays off even more physically than analytically:** Cutting `ApplyAreaPenalty`'s all-to-all `Rzz` gates dropped physical qubits **4.95×** (`1.96M → 395k`) and reduced T-factory share from `95.69%` to `72.94%` (trading parallel T-factories for serial runtime `78 ms → 611 ms`).
-2. **Logarithmic `BaseSelector` scaling holds at physical-qubit level:** Scaling from `M=64, K=5` ($P \approx 9.1 \times 10^8$) to `M=128, K=6` ($P \approx 3.8 \times 10^{12}$ — **~4,200× larger** classical search space) increased physical qubits by only **10.3%** (`192,858 → 212,690`), with per-iteration runtime growing just `4 ms → 8 ms`. *(Full Grover search still multiplies per-iteration time by $\sim \sqrt{P}$ iterations, so this highlights both the logarithmic space advantage and the iteration-depth bottleneck.)*
+2. **Ring-4 warm start slashes runtime back down:** Fixing rings `0..3` classically (`61 → 24` logical qubits, `468 → 72` 2Q gates/layer) kept physical qubits slightly lower (`389,700`) while cutting runtime **11.5×** vs. full XY (`611 ms → 53 ms`) and beating X-mixer on **every** metric (qubits, runtime, and `11.00M` vs. `21.47M`).
+3. **Logarithmic `BaseSelector` scaling holds at physical-qubit level:** Scaling from `M=64, K=5` ($P \approx 9.1 \times 10^8$) to `M=128, K=6` ($P \approx 3.8 \times 10^{12}$ — **~4,200× larger** classical search space) increased physical qubits by only **10.3%** (`192,858 → 212,690`), with per-iteration runtime growing just `4 ms → 8 ms`. *(Full Grover search still multiplies per-iteration time by $\sim \sqrt{P}$ iterations, so this highlights both the logarithmic space advantage and the iteration-depth bottleneck.)*
 
 ### 6.3 Required-Adjacency Graph Oracle (`src/BaseSelector.qs`)
 Extended `BaseSelector.qs` with `ApplyPairAdjacencyCheck` and `ApplyAdjacencyGraphBaseOracle` enforcing both minimum spacing (`minGap`) and a required sibling adjacency graph (`requiredEdges` within `maxAdjDist`).
