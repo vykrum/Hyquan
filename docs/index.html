@@ -234,7 +234,7 @@
 
       <div class="note">
         <strong>Honest note:</strong> This static GitHub Pages tab runs the exact same classical mirror engine as <code>Hyquan.Cli</code> (zero backend).
-        For the compiled <code>.qs</code> quantum circuits and all <strong>12 real Azure Quantum Resource Estimator runs</strong>, switch to the <strong>Q# Circuits &amp; RE Results</strong> tab.
+        For the compiled <code>.qs</code> quantum circuits and all <strong>22 real Azure Quantum Resource Estimator runs</strong>, switch to the <strong>Q# Circuits &amp; RE Results</strong> tab.
         Exposure checks count unoccupied neighboring hexels (including narrow internal alleys when no gap-filling is applied).
       </div>
 
@@ -299,7 +299,7 @@
 
     <section id="panel-qsharp" class="panel">
       <div class="info-card">
-        <h2>Real Q# Resource Estimator Results (12 Azure Quantum RE Runs)</h2>
+        <h2>Real Q# Resource Estimator Results (22 Azure Quantum RE Runs)</h2>
         <table>
           <thead>
             <tr>
@@ -324,6 +324,16 @@
             <tr><td><strong><code>SampleMultiRoomPartition7Optimized()</code></strong> (core-fixed, ancilla-free)</td><td><strong>12</strong></td><td>98.49%</td><td>560,230</td><td><strong>1 ms</strong></td><td>7,954,546</td></tr>
             <tr><td><code>SampleVerticalCoreAlignment7()</code> (L0 &harr; L1, p=2)</td><td>14</td><td>96.92%</td><td>460,356</td><td>11 ms</td><td>8,076,924</td></tr>
             <tr><td><strong><code>SampleCourtyardPlacement19()</code></strong> (max-cut court, p=2)</td><td>19</td><td>90.92%</td><td><strong>267,660</strong></td><td><strong>20 ms</strong></td><td>9,000,000</td></tr>
+            <tr><td><code>SampleBell()</code> (browser WASM, 2q sanity check)</td><td>2 (9 post)</td><td>0.00%</td><td>450</td><td><strong>4 &mu;s</strong></td><td>0 T / 4.50M</td></tr>
+            <tr><td><strong><code>SampleReservedBaseSelectorSmall()</code></strong> (browser WASM, reserved mask)</td><td>31 (79 post)</td><td>84.47%</td><td><strong>171,900</strong></td><td><strong>3 ms</strong></td><td>808 T / 15.19M</td></tr>
+            <tr><td><strong><code>SampleMultiRoomPartition7Compact()</code></strong> (browser WASM, anti-tail triangle)</td><td>18 (49 post)</td><td>94.23%</td><td><strong>286,960</strong></td><td><strong>8 ms</strong></td><td>2.27k T / 9.42M</td></tr>
+            <tr><td><code>SampleHexelChain5Pointy()</code> (browser WASM, 4 steps)</td><td>8 (25 post)</td><td>98.81%</td><td>341,010</td><td><strong>104 &mu;s</strong></td><td>104 T / 6.94M</td></tr>
+            <tr><td><code>SampleMassingStack3L4()</code> (3-story stepped quad, pZeroOh=91.3%)</td><td>12</td><td>97.50%</td><td>513,084</td><td><strong>8 ms</strong></td><td>7,307,693</td></tr>
+            <tr><td><code>EstimateMassingStack3L7()</code> (3-story hex tower, [6,4,2])</td><td>21</td><td>96.76%</td><td>818,550</td><td>21 ms</td><td>9,833,334</td></tr>
+            <tr><td><strong><code>EstimateMassingStack2L19()</code></strong> (2-story radius-2 block, [14,9])</td><td>38</td><td>90.30%</td><td><strong>578,066</strong></td><td>100 ms</td><td>14,264,706</td></tr>
+            <tr><td><code>SampleVentilatedTower2L7()</code> (solar + wind + cross-vent)</td><td>14</td><td>96.35%</td><td>579,150</td><td>22 ms</td><td>7,833,334</td></tr>
+            <tr><td><code>EstimateCorePlacement19()</code> (dual-core separation)</td><td>19</td><td>95.69%</td><td><strong>564,300</strong></td><td>26 ms</td><td>9,000,000</td></tr>
+            <tr><td><code>EstimateParetoSolarTerrace3L7()</code> (Pareto Massing3D + Solar)</td><td>21</td><td>97.02%</td><td>890,550</td><td>23 ms</td><td>9,833,334</td></tr>
           </tbody>
         </table>
       </div>
