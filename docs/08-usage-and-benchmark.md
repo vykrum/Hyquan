@@ -22,11 +22,12 @@ dotnet run --project cli/Hyquan.Cli.fsproj -- --svg out.svg "L0(Q=VRCCEE/O=-16,-
 ```
 Renders colored `VR`/`HR` hex cells with room labels, dashed `O=` outer boundary, shaded `I=` obstacle islands, and the yellow `HexelChain` spine overlay.
 
-### Top-24 Quantum Superposition Sweep (`--top 24`)
-Replaces `Hywe`'s 24-`Sqn` sweep with **24 distinct ranked variants** sampled from the QAOA / `BaseSelector` superposition (combine with `--svg best.svg` to render the top-ranked layout, or `--json` for all 24):
+### Top-24 Quantum Superposition Sweep (`--top 24`) & Full Gallery (`--svg-dir <dir>`)
+Replaces `Hywe`'s 24-`Sqn` sweep with **24 distinct ranked variants** sampled from the QAOA / `BaseSelector` superposition (combine with `--svg best.svg` for the top-ranked layout, `--svg-dir out/` to export **all 24 SVGs + an `index.html` gallery**, or `--json` for structured output):
 ```powershell
-dotnet run --project cli/Hyquan.Cli.fsproj -- --top 24 --svg best.svg "L0(Q=VRCCEE/L=0/W=30/H=30/X=0/E=0/B=0/O=0,0,30,0,30,30,0,30/I=/T=3)(1/12/Foyer)(1.1/12/Living)(1.1.1/18/Dining)(1.1.1.1/15/Kitchen)(1.1.1.1.1/6/Utility)(1.1.1.2/14/Bed-1)(1.1.1.2.1/8/Bath-1)(1.1.1.3/18/Bed-2)(1.1.1.3.1/10/Closet-2)(1.1.1.3.1.1/10/Bath-2)(1.1.1.4/18/Bed-3)(1.1.1.4.1/10/Bath-3)(1.1.1.4.2/11/Closet-3)(1.1.2/12/Staircase)(1.2/12/Study)"
+dotnet run --project cli/Hyquan.Cli.fsproj -- --top 24 --svg-dir out "L0(Q=VRCCEE/L=0/W=30/H=30/X=0/E=0/B=0/O=0,0,30,0,30,30,0,30/I=/T=3)(1/12/Foyer)(1.1/12/Living)(1.1.1/18/Dining)(1.1.1.1/15/Kitchen)(1.1.1.1.1/6/Utility)(1.1.1.2/14/Bed-1)(1.1.1.2.1/8/Bath-1)(1.1.1.3/18/Bed-2)(1.1.1.3.1/10/Closet-2)(1.1.1.3.1.1/10/Bath-2)(1.1.1.4/18/Bed-3)(1.1.1.4.1/10/Bath-3)(1.1.1.4.2/11/Closet-3)(1.1.2/12/Staircase)(1.2/12/Study)"
 ```
+Each generated SVG is named `rank_XX_var_YY.svg` alongside `out/index.html` displaying every variant side-by-side with its metrics.
 
 On the 15-room benchmark, **9 / 24 variants** achieved `15/15` rooms and `14/14` parent links with `0` overlaps — and the winner (**`#8`**) hit **every single target at 100%**:
 - **`Rooms`: `15 / 15`** | **`Hexels`: `186 / 186`** | **`Links`: `14 / 14`** | **`Exposed`: `100.0%`** | **`Depth`: `2.60 / 4`** | **`Overlaps`: `0`**
