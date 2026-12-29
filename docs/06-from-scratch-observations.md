@@ -97,6 +97,7 @@ Real **Azure Quantum Resource Estimator** runs from the VS Code **Microsoft Quan
 | `SampleUnboundCoxel50XY()` (Dicke + XY-mixer) | `61` | `72.94 %` | `394,856` (**4.95× fewer**) | `611 ms` | `19,473,685` |
 | **`SampleUnboundCoxel50Ring4XY()` (Ring-4 boundary-only)** | **`24`** | `92.38 %` | **`389,700`** (**5.02× fewer**) | **`53 ms`** (**11.5× faster vs. full XY**) | **`11,000,000`** |
 | **`EstimateBaseSelectorMedium()` (`M=64, K=5`, 1 iter)** | `30` | `75.29 %` | **`192,858`** | **`4 ms`** | `27,115,385` |
+| **`EstimateBaseSelectorArithmetic100()` (`M=100, K=5`, `O(w)` bounds, 1 iter)** | `35` | **`63.75 %`** | **`197,390`** | **`8 ms`** | `26,500,000` |
 | **`EstimateBaseSelectorLarge()` (`M=128, K=6`, 1 iter)** | `42` | **`59.17 %`** | **`212,690`** | **`8 ms`** | `32,166,667` |
 | `SampleRingBaseSelector()` (`M=12, K=4`, 4-edge ring, 3 iters) | `16` | `84.81 %` | `403,268` | `968 ms` | `15,588,236` |
 | `SampleMultiRoomPartition7()` (7 cells, 4 rooms, p=2) | `14` | `93.16 %` | `309,150` | `41 ms` | `7,833,334` |
