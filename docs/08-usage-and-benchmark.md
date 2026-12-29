@@ -74,6 +74,7 @@ Exact same syntax string:
 
 *(Top 3 `Hywe.Core` sequences by `Mexel`: `VRCWSE = 75.33`, `VRCCNE = 74.31`, `HRCWNN = 74.19`.)*
 
-**Honest takeaway:**
+**Honest takeaway & exposure caveat:**
 - **`Hywe.Core` wins on reliability & compactness** (`24/24` valid, `CI = 0.2031` vs `0.0562`), powered by `Opxel` repair, gap-filling, `compactifyLedger`, `xySwapCompactifyLedger`, and `TreeLinks` rollback.
-- **`Hyquan.Cli` (`#8`) wins on exact area & daylighting exposure** — hitting **`186/186` exact hexels** (0% overgrowth) and **`100.0%` exposure** across all 15 rooms, with zero `Sqn` sequences and zero `Opxel` repair.
+- **Why `#8` hits `186/186` and `100.0%` exposure:** The `30×30` box holds ~`225` valid hexels, leaving `39` empty cells. Because `Hyquan.Cli` does not fill enclosed gaps, thin empty alleys remain between rooms (e.g. `Bed-1` / `Bed-2` snaking upward), inflating neighbor-absence "exposure" to `100%` while dropping compactness to `CI = 0.0562`. For a more compact valid variant from the same sweep, see **`#17`** (`15/15` rooms, `14/14` links, `170/186` hexels, `CI = 0.1059`, `86.7%` exposed, `mean depth = 2.13`).
+- Point-in-polygon checks hex **centers**, so edge cells like `(0, 0)` may slightly straddle the dashed `O=` boundary line.
