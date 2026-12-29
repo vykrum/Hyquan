@@ -1208,11 +1208,13 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
     window.setQsharpPreset('bell');
 
     let qsharpCompiler = null;
+    let qsharpMod = null;
     async function ensureCompiler() {
       if (qsharpCompiler) return qsharpCompiler;
       const status = document.getElementById('qsStatus');
       status.textContent = 'Loading qsharp-lang WASM compiler from jsDelivr CDN (~6.6 MB)...';
       const mod = await import('https://cdn.jsdelivr.net/npm/qsharp-lang@1.35.0/+esm');
+      qsharpMod = mod;
       const wasmUrl = 'https://cdn.jsdelivr.net/npm/qsharp-lang@1.35.0/lib/web/qsc_wasm_bg.wasm';
       const resp = await fetch(wasmUrl);
       if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching qsc_wasm_bg.wasm`);
@@ -1221,6 +1223,16 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
       qsharpCompiler = await mod.getCompiler();
       status.textContent = 'qsharp-lang WASM compiler ready (cached by browser).';
       return qsharpCompiler;
+    }
+
+    function formatQscResult(r) {
+      if (r === null || r === undefined) return 'null';
+      if (typeof r === 'string') return r;
+      if (typeof r === 'object') {
+        if ('result' in r && r.result !== undefined) return formatQscResult(r.result);
+        if ('value' in r && r.value !== undefined) return formatQscResult(r.value);
+      }
+      return JSON.stringify(r);
     }
 
     window.runQsharpWasm = async () => {
@@ -1236,13 +1248,21 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         const results = [];
         const logs = [];
         const program = { sources: [['main.qs', code]], languageFeatures: [] };
-        await compiler.run(program, expr, shots, {
-          onResult: (r) => results.push(typeof r === 'string' ? r : JSON.stringify(r)),
-          onMessage: (m) => logs.push(String(m)),
-          onDumpMachine: () => {},
-          onDisplayableState: () => {},
-          onMatrix: () => {}
+        const evtTarget = (qsharpMod && qsharpMod.QscEventTarget)
+          ? new qsharpMod.QscEventTarget(true)
+          : new EventTarget();
+        evtTarget.addEventListener('Result', (ev) => {
+          results.push(formatQscResult(ev.detail));
         });
+        evtTarget.addEventListener('Message', (ev) => {
+          logs.push(String(ev.detail));
+        });
+        await compiler.run(program, expr, shots, evtTarget);
+        if (results.length === 0 && typeof evtTarget.getResults === 'function') {
+          for (const item of evtTarget.getResults()) {
+            results.push(formatQscResult(item));
+          }
+        }
         const dt = (performance.now() - t0).toFixed(1);
         const counts = new Map();
         for (const r of results) counts.set(r, (counts.get(r) || 0) + 1);
