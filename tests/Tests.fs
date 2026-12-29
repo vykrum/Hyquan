@@ -592,34 +592,6 @@ let ``BranchSpec CeilLog2 and qubit scaling match BaseSelector expectations`` ()
     Assert.Equal(42, 6 * ceilLog2 128)
 
 [<Fact>]
-let ``Standalone HyweSyntax parser compiles exact Hywe strings into BranchProblem records`` () =
-    let spec = "L0(Q=VRCCEE/L=0/W=30/H=30/X=0/E=0/B=0/O=0,0,30,0,30,30,0,30/I=/T=3)(1/12/Foyer)(1.1/12/Living)(1.1.1/18/Dining)(1.1.1.1/15/Kitchen)(1.1.1.1.1/6/Utility)(1.1.1.2/14/Bed-1)(1.1.1.2.1/8/Bath-1)(1.1.1.3/18/Bed-2)(1.1.1.3.1/10/Closet-2)(1.1.1.3.1.1/10/Bath-2)(1.1.1.4/18/Bed-3)(1.1.1.4.1/10/Bath-3)(1.1.1.4.2/11/Closet-3)(1.1.2/12/Staircase)(1.2/12/Study)L1(Q=HRCCNN/L=1/W=24/H=24)(1/16/Landing)(1.1/12/Lounge)(1.2/14/Suite)"
-    let problems = Hyquan.Host.HyweSyntax.compileToBranchProblems spec
-
-    Assert.True(problems.Length >= 8)
-
-    // Root level 0 branch is pointy-top (VRCCEE -> FlatTop = false)
-    let rootL0 = problems |> List.find (fun p -> p.Marker = "L0" && p.ParentId = "L0.1")
-    Assert.False(rootL0.FlatTop)
-    Assert.Equal("Foyer", rootL0.ParentLabel)
-    Assert.Equal(2, rootL0.ChildCount)
-    Assert.Equal<string[]>([| "Living"; "Study" |], rootL0.ChildLabels)
-    Assert.Equal<int[]>([| 12; 12 |], rootL0.TargetCells)
-
-    // Dining (1.1.1) has 4 children (Kitchen, Bed-1, Bed-2, Bed-3)
-    let dining = problems |> List.find (fun p -> p.ParentId = "L0.1.1.1")
-    Assert.Equal("Dining", dining.ParentLabel)
-    Assert.Equal(4, dining.ChildCount)
-    Assert.Equal<string[]>([| "Kitchen"; "Bed-1"; "Bed-2"; "Bed-3" |], dining.ChildLabels)
-    Assert.Equal(16, Hyquan.Host.HyweSyntax.branchSearchQubits dining)
-
-    // Level 1 branch is flat-top (HRCCNN -> FlatTop = true)
-    let rootL1 = problems |> List.find (fun p -> p.Marker = "L1" && p.ParentId = "L1.1")
-    Assert.True(rootL1.FlatTop)
-    Assert.Equal("Landing", rootL1.ParentLabel)
-    Assert.Equal<string[]>([| "Lounge"; "Suite" |], rootL1.ChildLabels)
-
-[<Fact>]
 let ``Ripple-borrow comparator matches unsigned integer less-than for all 4-bit pairs`` () =
     let rippleLessThan (w: int) (a: int) (b: int) =
         let mutable br = 0
@@ -634,15 +606,7 @@ let ``Ripple-borrow comparator matches unsigned integer less-than for all 4-bit 
             Assert.Equal(a < b, rippleLessThan 4 a b)
 
 [<Fact>]
-let ``End-to-end Hywe syntax compiles to BranchProblem and produces verified standalone layout`` () =
-    let spec = "L0(Q=VRCCEE/L=0/W=30/H=30)(1/12/Core)(1.1/10/Living)(1.2/10/Kitchen)(1.3/10/Study)"
-    let problems = Hyquan.Host.HyweSyntax.compileToBranchProblems spec
-    Assert.Single(problems) |> ignore
-    let branch = problems.Head
-    Assert.False(branch.FlatTop)
-    Assert.Equal(3, branch.ChildCount)
-    Assert.Equal("Core", branch.ParentLabel)
-
+let ``Standalone radius-1 core-fixed layout produces verified summary`` () =
     // Verify standalone radius-1 core-fixed layout summary (LayoutOutput.qs logic):
     // Cell 0 is Core (0); cells 1..6 are assigned to children 1, 2, 3 (2 cells each around the ring).
     let edges = [|

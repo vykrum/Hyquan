@@ -12,9 +12,9 @@ Hyquan/
 │   ├── core/        # Shared Hygrid geometry, axioms, IR, and pure Q# reporting
 │   ├── layout/      # 2D spatial layout QAOA, Grover base selection, and hexel chains
 │   └── massing/     # 3D volumetric massing, daylight/wind, circulation, and Pareto frontier
-├── cli/             # Standalone .NET 11 CLI + JSON patch hand-off optimizer
+├── cli/             # Lean .NET 11 JSON patch hand-off CLI (~30 lines + PatchHandoff.fs)
 ├── samples/         # Example Step 1 -> Step 2 -> Step 3 JSON patch request & response
-├── tests/           # Dependency-free F# verification tests (31 tests)
+├── tests/           # Dependency-free F# verification tests (30 tests)
 └── docs/            # Architecture docs + GitHub Pages web app (docs/index.html)
 ```
 
@@ -43,10 +43,10 @@ Hyquan/
 - **`src/massing/ParetoMassing.qs`:** Combined multi-objective 3D massing Hamiltonian (`CompactTower`, `SolarTerrace`, `VentilatedSlab`) sweeping across `Massing3D` + `DaylightAndWind` with tuned overhang-safe QAOA angles (`SampleParetoFrontier2L7` at 14 qubits, `EstimateParetoSolarTerrace3L7` at 21 qubits).
 
 ### `cli/`, `samples/`, & `tests/` — Hybrid Hand-Off & Verification
-- **`cli/Program.fs`:** Standalone .NET 11 CLI translating exact `Hywe` syntax (`L#`/`N#`, `Q=`, `O=`, `I=`, `E=`, `B=`, `X=`) into ranked `VR`/`HR` Hygrid layouts, JSON, and SVGs.
-- **`cli/PatchHandoff.fs`:** Zero-coupling JSON patch optimizer (`--patch-in` / `--patch-out`) implementing the Step 1 (`Hywe.Core`) → Step 2 (`Hyquan`) → Step 3 (`Hywe.Core` monotonic gatekeeper) loop with exact areas, frozen borders, connectivity, and required-link preservation.
+- **`cli/Program.fs`:** Minimal ~30-line CLI entrypoint accepting `--patch-in` / `--patch-out` (duplicate `Hywe` syntax parsing removed so `Hywe.Core` remains the single parser source of truth).
+- **`cli/PatchHandoff.fs`:** Zero-coupling JSON patch optimizer implementing the Step 1 (`Hywe.Core`) → Step 2 (`Hyquan`) → Step 3 (`Hywe.Core` monotonic gatekeeper) loop with exact areas, frozen borders, connectivity, and required-link preservation.
 - **`samples/sample_patch_request.json` & `samples/sample_patch_response.json`:** Working 7-cell `VR` frontier patch round-trip (`boundary 10 → 7`, `tails 2 → 0`, `connected false → true`, `2/2` links preserved).
-- **`tests/HyweSyntax.fs` & `tests/Tests.fs`:** Standalone `Hywe` syntax parser and **31** dependency-free F# verification tests.
+- **`tests/Tests.fs`:** **30** dependency-free F# verification tests.
 
 ## Documentation
 
@@ -73,12 +73,7 @@ Hyquan/
   ```powershell
   dotnet run --project cli/Hyquan.Cli.fsproj -- --patch-in samples/sample_patch_request.json --patch-out samples/sample_patch_response.json
   ```
-- **Standalone CLI (Hywe Syntax → Hygrid Coordinates, JSON, & SVG, pure .NET 11):**
-  ```powershell
-  dotnet run --project cli/Hyquan.Cli.fsproj -- --top 24 --svg-dir out "L0(Q=VRCCEE/O=0,0,30,0,30,30,0,30)(1/12/Foyer)(1.1/12/Living)(1.1.1/14/Dining)(1.2/10/Study)"
-  ```
-  Pass `--json` for structured JSON output. See [08-usage-and-benchmark.md](docs/08-usage-and-benchmark.md) for full options and the 15-room benchmark vs. `Hywe.Core`.
-- **Statevector & Axiom Verification (.NET 11):** Run all **31** dependency-free F# verification tests:
+- **Statevector & Axiom Verification (.NET 11):** Run all **30** dependency-free F# verification tests:
   ```powershell
   dotnet test tests/Hyquan.Tests.fsproj
   ```

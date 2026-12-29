@@ -6,7 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="HyweSyntax.fs" />
     <Compile Include="Tests.fs" />
   </ItemGroup>
 

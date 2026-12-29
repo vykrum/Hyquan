@@ -6,7 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\tests\HyweSyntax.fs" Link="HyweSyntax.fs" />
     <Compile Include="PatchHandoff.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
