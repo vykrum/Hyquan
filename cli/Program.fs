@@ -623,8 +623,11 @@ let private writeSvg (path: string) (outputs: LevelOutput[]) (levelPolys: ((int 
 
             let tx x = curOffsetX + (float x * scale - minX)
             let ty y = 32.0 + (maxY - float y * scale)
+            let txf x = curOffsetX + (x * scale - minX)
+            let tyf y = 32.0 + (maxY - y * scale)
             let psb = System.Text.StringBuilder()
-            psb.AppendLine($"""<text x="{curOffsetX + 12.0:F1}" y="20" font-family="sans-serif" font-size="13" font-weight="bold" fill="#1E293B">{lvl.Marker} ({lvl.Sequence}) — {lvl.Metrics.CreatedRooms}/{lvl.Metrics.TotalRooms} rooms, {lvl.Metrics.TotalHexels} hexels, CI={lvl.Metrics.CompactnessIndex:F4}, links={lvl.Metrics.ParentLinksMet}/{lvl.Metrics.ParentLinksTotal}</text>""") |> ignore
+            let orientTag = if isFlat then "HR" else "VR"
+            psb.AppendLine($"""<text x="{curOffsetX + 12.0:F1}" y="20" font-family="sans-serif" font-size="13" font-weight="bold" fill="#1E293B">{lvl.Marker} ({orientTag}) — {lvl.Metrics.CreatedRooms}/{lvl.Metrics.TotalRooms} rooms, {lvl.Metrics.TotalHexels} hexels, CI={lvl.Metrics.CompactnessIndex:F4}, links={lvl.Metrics.ParentLinksMet}/{lvl.Metrics.ParentLinksTotal}</text>""") |> ignore
 
             // Outer boundary polygon (O=)
             if outerPoly.Length >= 3 then
@@ -637,20 +640,23 @@ let private writeSvg (path: string) (outputs: LevelOutput[]) (levelPolys: ((int 
                     let pts = isl |> Array.map (fun (x, y) -> $"{tx x:F1},{ty y:F1}") |> String.concat " "
                     psb.AppendLine($"""<polygon points="{pts}" fill="#CBD5E1" stroke="#475569" stroke-width="1.2"/>""") |> ignore
 
-            // Draw hex cells per room
-            let rHex = scale * 1.05
+            // Draw exact tessellating integer-lattice Hygrid hexagons (zero gap / zero overlap):
+            //   VR (pointy-top): (0,±1.5), (±1,±0.5)  — matches offsets (2,0), (±1,±2)
+            //   HR (flat-top):   (±1.5,0), (±0.5,±1)  — matches offsets (0,2), (±2,±1)
+            let hexOffsets =
+                if isFlat then
+                    [| (1.5, 0.0); (0.5, 1.0); (-0.5, 1.0); (-1.5, 0.0); (-0.5, -1.0); (0.5, -1.0) |]
+                else
+                    [| (0.0, 1.5); (1.0, 0.5); (1.0, -0.5); (0.0, -1.5); (-1.0, -0.5); (-1.0, 0.5) |]
             for ri = 0 to lvl.Rooms.Length - 1 do
                 let room = lvl.Rooms.[ri]
                 let color = palette.[ri % palette.Length]
                 for c in room.Coords do
-                    let cx, cy = tx c.[0], ty c.[1]
-                    let angleOffset = if isFlat then 0.0 else Math.PI / 6.0
                     let hexPts =
-                        Array.init 6 (fun k ->
-                            let ang = angleOffset + float k * (Math.PI / 3.0)
-                            $"{cx + rHex * Math.Cos(ang):F1},{cy + rHex * Math.Sin(ang):F1}")
+                        hexOffsets
+                        |> Array.map (fun (dx, dy) -> $"{txf (float c.[0] + dx):F1},{tyf (float c.[1] + dy):F1}")
                         |> String.concat " "
-                    psb.AppendLine($"""<polygon points="{hexPts}" fill="{color}" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="1.0"/>""") |> ignore
+                    psb.AppendLine($"""<polygon points="{hexPts}" fill="{color}" fill-opacity="0.88" stroke="#FFFFFF" stroke-width="1.0"/>""") |> ignore
                 if room.Coords.Length > 0 then
                     let lx = room.Coords |> Array.averageBy (fun c -> tx c.[0])
                     let ly = room.Coords |> Array.averageBy (fun c -> ty c.[1])
@@ -721,51 +727,78 @@ let main argv =
         if topN > 1 then
             let variants =
                 [| for v = 0 to topN - 1 do
-                    let outs, _ = runVariant v
+                    let useHr = (v % 2 = 1)
+                    let rotIdx = v / 2
+                    let mutable prevFp : HashSet<int * int> option = None
+                    let outList = ResizeArray<LevelOutput>()
+                    for blk in levels do
+                        let data = match blk with HyweSyntax.Level d | HyweSyntax.Nest d -> d
+                        let nextData = { data with Attributes = { data.Attributes with Sequence = if useHr then "HR" else "VR" } }
+                        let nextBlk = match blk with HyweSyntax.Level _ -> HyweSyntax.Level nextData | HyweSyntax.Nest _ -> HyweSyntax.Nest nextData
+                        let out, fp = solveLevelRecursive prevFp rotIdx nextBlk
+                        outList.Add(out)
+                        prevFp <- Some fp
+                    let outs = outList.ToArray()
                     let score =
                         outs
                         |> Array.sumBy (fun o ->
                             let m = o.Metrics
                             float m.ParentLinksMet * 100.0 + float m.CreatedRooms * 50.0 + m.CompactnessIndex * 100.0 + m.ExposedPct * 0.5)
-                    yield v, score, outs |]
-                |> Array.sortByDescending (fun (_, s, _) -> s)
+                    yield v, useHr, score, outs |]
+                |> Array.sortByDescending (fun (_, _, s, _) -> s)
             if emitJson then
                 let opts = JsonSerializerOptions(WriteIndented = true)
-                let payload = variants |> Array.map (fun (v, s, outs) -> {| Variant = v; RankScore = Math.Round(s, 3); Levels = outs |})
+                let payload = variants |> Array.map (fun (v, useHr, s, outs) -> {| Variant = v + 1; Orientation = (if useHr then "HR" else "VR"); RankScore = Math.Round(s, 3); Levels = outs |})
                 printfn "%s" (JsonSerializer.Serialize(payload, opts))
             else
-                printfn "Hyquan.Cli — Top %d Quantum Superposition Variants (no 24-Sqn sweep needed)" topN
+                printfn "Hyquan.Cli — Top %d Quantum Superposition Variants (Both VR + HR, ranked together)" topN
                 printfn "Input: %s" spec
                 printfn ""
-                printfn "%-4s | %-6s | %-7s | %-7s | %-6s | %-6s | %-7s | %s"
-                    "Var" "Rooms" "Hexels" "Links" "CI" "Exp%" "Depth" "Overlaps"
-                printfn "%s" (String.replicate 74 "-")
-                for v, _, outs in variants do
+                printfn "%-4s | %-3s | %-6s | %-7s | %-7s | %-6s | %-6s | %-7s | %s"
+                    "Var" "Ori" "Rooms" "Hexels" "Links" "CI" "Exp%" "Depth" "Overlaps"
+                printfn "%s" (String.replicate 80 "-")
+                for v, useHr, _, outs in variants do
                     let m = outs.[0].Metrics
-                    printfn "#%-3d | %2d/%-2d  | %3d/%-3d | %2d/%-2d   | %.4f | %5.1f%% | %.2f/%-2d | %d"
-                        (v + 1) m.CreatedRooms m.TotalRooms m.TotalHexels m.TotalTargetHexels
+                    let ori = if useHr then "HR" else "VR"
+                    printfn "#%-3d | %-3s | %2d/%-2d  | %3d/%-3d | %2d/%-2d   | %.4f | %5.1f%% | %.2f/%-2d | %d"
+                        (v + 1) ori m.CreatedRooms m.TotalRooms m.TotalHexels m.TotalTargetHexels
                         m.ParentLinksMet m.ParentLinksTotal m.CompactnessIndex m.ExposedPct m.MeanStepDepth m.MaxStepDepth m.Overlaps
+                let runVariantOri (vIdx: int) (useHr: bool) =
+                    let rotIdx = vIdx / 2
+                    let mutable prevFp : HashSet<int * int> option = None
+                    let outList = ResizeArray<LevelOutput>()
+                    let polyList = ResizeArray<(int * int)[] * (int * int)[][]>()
+                    for blk in levels do
+                        let data = match blk with HyweSyntax.Level d | HyweSyntax.Nest d -> d
+                        let nextData = { data with Attributes = { data.Attributes with Sequence = if useHr then "HR" else "VR" } }
+                        let nextBlk = match blk with HyweSyntax.Level _ -> HyweSyntax.Level nextData | HyweSyntax.Nest _ -> HyweSyntax.Nest nextData
+                        polyList.Add((HyweSyntax.parsePolygon nextData.Attributes.OuterBoundary, HyweSyntax.parseIslands nextData.Attributes.Islands))
+                        let out, fp = solveLevelRecursive prevFp rotIdx nextBlk
+                        outList.Add(out)
+                        prevFp <- Some fp
+                    outList.ToArray(), polyList.ToArray()
                 // Write SVG for the top-ranked variant if requested
                 svgPath |> Option.iter (fun p ->
-                    let bestV, _, _ = variants.[0]
-                    let bestOuts, bestPolys = runVariant bestV
+                    let bestV, bestHr, _, _ = variants.[0]
+                    let bestOuts, bestPolys = runVariantOri bestV bestHr
                     writeSvg p bestOuts bestPolys
-                    printfn "SVG (best variant #%d) written: %s" (bestV + 1) p)
+                    printfn "SVG (best variant #%d %s) written: %s" (bestV + 1) (if bestHr then "HR" else "VR") p)
                 // Write SVGs + index.html gallery for ALL variants if --svg-dir is requested
                 svgDir |> Option.iter (fun dir ->
                     System.IO.Directory.CreateDirectory(dir) |> ignore
                     let html = System.Text.StringBuilder()
                     html.AppendLine("<!doctype html><html><head><meta charset='utf-8'><title>Hyquan Variants Gallery</title>") |> ignore
                     html.AppendLine("<style>body{font-family:sans-serif;background:#f1f5f9;margin:20px;color:#0f172a}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px}.card{background:#fff;border-radius:8px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.1)}.card img{width:100%;height:auto;border:1px solid #e2e8f0;border-radius:4px}.meta{font-size:12px;color:#475569;margin-top:6px}</style></head><body>") |> ignore
-                    html.AppendLine($"<h1>Hyquan.Cli — {variants.Length} Generated Variants</h1><div class='grid'>") |> ignore
+                    html.AppendLine($"<h1>Hyquan.Cli — {variants.Length} Generated Variants (VR + HR)</h1><div class='grid'>") |> ignore
                     variants
-                    |> Array.iteri (fun rank (v, _, _) ->
-                        let vOuts, vPolys = runVariant v
-                        let fname = sprintf "rank_%02d_var_%02d.svg" (rank + 1) (v + 1)
+                    |> Array.iteri (fun rank (v, useHr, _, _) ->
+                        let vOuts, vPolys = runVariantOri v useHr
+                        let ori = if useHr then "HR" else "VR"
+                        let fname = sprintf "rank_%02d_%s_var_%02d.svg" (rank + 1) ori (v + 1)
                         let fpath = System.IO.Path.Combine(dir, fname)
                         writeSvg fpath vOuts vPolys
                         let m = vOuts.[0].Metrics
-                        html.AppendLine($"<div class='card'><strong>Rank #{rank + 1} (Variant #{v + 1})</strong><img src='{fname}' alt='{fname}'/><div class='meta'>Rooms: {m.CreatedRooms}/{m.TotalRooms} | Hexels: {m.TotalHexels}/{m.TotalTargetHexels} | Links: {m.ParentLinksMet}/{m.ParentLinksTotal} | CI: {m.CompactnessIndex:F4} | Exp: {m.ExposedPct:F1}%% | Depth: {m.MeanStepDepth:F2}/{m.MaxStepDepth} | Overlaps: {m.Overlaps}</div></div>") |> ignore)
+                        html.AppendLine($"<div class='card'><strong>Rank #{rank + 1} ({ori} &bull; Variant #{v + 1})</strong><img src='{fname}' alt='{fname}'/><div class='meta'>Rooms: {m.CreatedRooms}/{m.TotalRooms} | Hexels: {m.TotalHexels}/{m.TotalTargetHexels} | Links: {m.ParentLinksMet}/{m.ParentLinksTotal} | CI: {m.CompactnessIndex:F4} | Exp: {m.ExposedPct:F1}%% | Depth: {m.MeanStepDepth:F2}/{m.MaxStepDepth} | Overlaps: {m.Overlaps}</div></div>") |> ignore)
                     html.AppendLine("</div></body></html>") |> ignore
                     let indexPath = System.IO.Path.Combine(dir, "index.html")
                     System.IO.File.WriteAllText(indexPath, html.ToString())

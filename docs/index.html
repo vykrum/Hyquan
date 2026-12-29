@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hyquan — Quantum-Inspired Hygrid Layout Explorer</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --chip: #eef2ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 18px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+    header p { margin: 2px 0 0; font-size: 13px; color: #94a3b8; }
+    nav.tabs { display: flex; gap: 8px; }
+    nav.tabs button {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    nav.tabs button.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 48px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .controls {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    label { font-weight: 600; font-size: 13px; display: block; margin-bottom: 6px; }
+    textarea {
+      width: 100%;
+      min-height: 76px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      padding: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      resize: vertical;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 9px 16px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn.secondary {
+      background: #f1f5f9;
+      color: var(--text);
+      border: 1px solid #cbd5e1;
+    }
+    .btn.secondary:hover { background: #e2e8f0; }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .presets button {
+      background: var(--chip);
+      color: var(--accent);
+      border: 1px solid #c7d2fe;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .status { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+    .card-title { font-weight: 700; font-size: 13.5px; }
+    .card-actions { display: flex; gap: 6px; }
+    .card-actions button {
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      cursor: pointer;
+    }
+    .svg-wrap {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      overflow: hidden;
+    }
+    .svg-wrap svg { display: block; width: 100%; height: auto; }
+    .meta {
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .info-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+    .info-card h2 { margin: 0 0 10px; font-size: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { background: #f1f5f9; font-weight: 600; }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px 14px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 12px;
+    }
+    .note {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      margin-bottom: 16px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Hyquan — Quantum-Inspired Hygrid Layout Explorer</h1>
+      <p>Standalone client-side SVG generator from exact Hywe syntax &bull; Zero server &bull; Real Q# files in <code>src/</code></p>
+    </div>
+    <nav class="tabs">
+      <button id="tab-studio" class="active" onclick="showTab('studio')">Layout Studio (SVG)</button>
+      <button id="tab-qsharp" onclick="showTab('qsharp')">Q# Circuits &amp; RE Results</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="panel-studio" class="panel active">
+      <div class="controls">
+        <label>Presets</label>
+        <div class="presets">
+          <button onclick="setPreset('15room')">15-Room Nested (VRCCEE, O=30&times;30)</button>
+          <button onclick="setPreset('island')">Bounded Island (O= &amp; I=)</button>
+          <button onclick="setPreset('multilevel')">Multi-Level (L0 &rarr; L1 Inheritance)</button>
+          <button onclick="setPreset('hr')">Flat-Top (HRCCNN)</button>
+        </div>
+        <label for="spec">Hywe Syntax Input</label>
+        <textarea id="spec"></textarea>
+        <div class="row">
+          <button class="btn" onclick="generate()">Generate Layouts</button>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            Variants:
+            <input id="topN" type="number" min="1" max="24" value="24" style="width:62px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;" />
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            Orientation:
+            <select id="orientMode" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;">
+              <option value="both" selected>Both (VR + HR)</option>
+              <option value="vr">VR only (pointy-top)</option>
+              <option value="hr">HR only (flat-top)</option>
+            </select>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            <input id="showChain" type="checkbox" checked /> Show HexelChain spine
+          </label>
+          <button class="btn secondary" onclick="downloadAllJson()">Download All JSON</button>
+        </div>
+        <div id="status" class="status"></div>
+      </div>
+
+      <div class="note">
+        <strong>Honest note:</strong> This static GitHub Pages tab runs the exact same classical mirror engine as <code>Hyquan.Cli</code> (zero backend).
+        For the compiled <code>.qs</code> quantum circuits and all <strong>12 real Azure Quantum Resource Estimator runs</strong>, switch to the <strong>Q# Circuits &amp; RE Results</strong> tab.
+        Exposure checks count unoccupied neighboring hexels (including narrow internal alleys when no gap-filling is applied).
+      </div>
+
+      <div id="gallery" class="grid"></div>
+    </section>
+
+    <section id="panel-qsharp" class="panel">
+      <div class="info-card">
+        <h2>Real Q# Resource Estimator Results (12 Azure Quantum RE Runs)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Entry Point</th>
+              <th>Logical Qubits</th>
+              <th>T-Factory %</th>
+              <th>Physical Qubits</th>
+              <th>Runtime</th>
+              <th>T States / rQOPS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>SampleUnboundCoxel50Pointy()</code> (X-mixer + penalty)</td><td>61</td><td>95.69%</td><td>1,956,388</td><td>78 ms</td><td>21,470,589</td></tr>
+            <tr><td><code>SampleUnboundCoxel50XY()</code> (Dicke + XY-mixer)</td><td>61</td><td>72.94%</td><td>394,856</td><td>611 ms</td><td>19,473,685</td></tr>
+            <tr><td><strong><code>SampleUnboundCoxel50Ring4XY()</code></strong> (Ring-4 warm start)</td><td><strong>24</strong></td><td>92.38%</td><td><strong>389,700</strong></td><td><strong>53 ms</strong></td><td><strong>11,000,000</strong></td></tr>
+            <tr><td><code>EstimateBaseSelectorMedium()</code> (M=64, K=5, 1 iter)</td><td>30</td><td>75.29%</td><td>192,858</td><td>4 ms</td><td>27,115,385</td></tr>
+            <tr><td><code>EstimateBaseSelectorArithmetic100()</code> (M=100, K=5, O(w))</td><td>35</td><td>63.75%</td><td>197,390</td><td>8 ms</td><td>26,500,000</td></tr>
+            <tr><td><code>EstimateBaseSelectorLarge()</code> (M=128, K=6, 1 iter)</td><td>42</td><td>59.17%</td><td>212,690</td><td>8 ms</td><td>32,166,667</td></tr>
+            <tr><td><code>SampleRingBaseSelector()</code> (M=12, K=4, tables, 3 iters)</td><td>16</td><td>84.81%</td><td>403,268</td><td>968 ms</td><td>15,588,236</td></tr>
+            <tr><td><strong><code>EstimateBaseSelectorArithmeticGap16()</code></strong> (O(w) gap, 1 iter)</td><td>16</td><td>83.21%</td><td><strong>259,970</strong></td><td><strong>32 ms</strong></td><td>16,166,667</td></tr>
+            <tr><td><code>SampleMultiRoomPartition7()</code> (7 cells, 4 rooms, p=2)</td><td>14</td><td>93.16%</td><td>309,150</td><td>41 ms</td><td>7,833,334</td></tr>
+            <tr><td><strong><code>SampleMultiRoomPartition7Optimized()</code></strong> (core-fixed, ancilla-free)</td><td><strong>12</strong></td><td>98.49%</td><td>560,230</td><td><strong>1 ms</strong></td><td>7,954,546</td></tr>
+            <tr><td><code>SampleVerticalCoreAlignment7()</code> (L0 &harr; L1, p=2)</td><td>14</td><td>96.92%</td><td>460,356</td><td>11 ms</td><td>8,076,924</td></tr>
+            <tr><td><strong><code>SampleCourtyardPlacement19()</code></strong> (max-cut court, p=2)</td><td>19</td><td>90.92%</td><td><strong>267,660</strong></td><td><strong>20 ms</strong></td><td>9,000,000</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="info-card">
+        <h2>3 Ways to Execute Real Q# Files (<code>src/*.qs</code>)</h2>
+        <p><strong>1. VS Code + Microsoft Quantum Development Kit (QDK)</strong> — open any file in <code>src/</code> and click <code>Run</code>, <code>Histogram</code>, or <code>Estimate</code> above operations like <code>SampleBaseSelectorSmall()</code>, <code>SampleMultiRoomPartition7Optimized()</code>, or <code>SampleHexelChain5Pointy()</code>.</p>
+        <p><strong>2. Local Python Script (optional):</strong></p>
+        <pre>python -m pip install --upgrade pip qsharp
+python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
+        <p><strong>3. Browser WASM Q# Runner (<code>qsharp-wasm</code>):</strong> Microsoft's Rust Q# compiler/simulator compiles to WebAssembly and runs &le; 16-qubit circuits right inside a browser tab with zero server. See <code>docs/08-usage-and-benchmark.md</code> and the repository's <code>src/</code> folder on GitHub.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const PRESETS = {
+      '15room': 'L0(Q=VRCCEE/L=0/W=30/H=30/X=0/E=0/B=0/O=0,0,30,0,30,30,0,30/I=/T=3)(1/12/Foyer)(1.1/12/Living)(1.1.1/18/Dining)(1.1.1.1/15/Kitchen)(1.1.1.1.1/6/Utility)(1.1.1.2/14/Bed-1)(1.1.1.2.1/8/Bath-1)(1.1.1.3/18/Bed-2)(1.1.1.3.1/10/Closet-2)(1.1.1.3.1.1/10/Bath-2)(1.1.1.4/18/Bed-3)(1.1.1.4.1/10/Bath-3)(1.1.1.4.2/11/Closet-3)(1.1.2/12/Staircase)(1.2/12/Study)',
+      'island': 'L0(Q=VRCCEE/O=-12,-12,12,-12,12,12,-12,12/I=1,-1,3,-1,3,1,1,1)(1/12/Core)(1.1/10/Living)(1.2/10/Kitchen)(1.3/10/Study)',
+      'multilevel': 'L0(Q=VRCCEE/E=2,0/O=-8,-8,8,-8,8,8,-8,8/I=1,-1,3,-1,3,1,1,1)(1/12/Foyer)(1.1/10/Living)(1.2/10/Study)L1(Q=VRCCEE/B=0,0)(1/10/Landing)(1.1/8/Suite)(1.2/8/Bath)',
+      'hr': 'L0(Q=HRCCNN/O=-14,-14,14,-14,14,14,-14,14)(1/12/Landing)(1.1/10/Lounge)(1.2/12/Suite)(1.3/10/Bath)(1.4/10/Deck)'
+    };
+
+    const PALETTE = ['#4F46E5','#0D9488','#D97706','#DC2626','#7C3AED','#059669','#2563EB','#DB2777','#65A30D','#EA580C','#0891B2','#9333EA'];
+    let lastVariants = [];
+
+    function showTab(name) {
+      document.getElementById('tab-studio').classList.toggle('active', name === 'studio');
+      document.getElementById('tab-qsharp').classList.toggle('active', name === 'qsharp');
+      document.getElementById('panel-studio').classList.toggle('active', name === 'studio');
+      document.getElementById('panel-qsharp').classList.toggle('active', name === 'qsharp');
+    }
+
+    function setPreset(key) {
+      document.getElementById('spec').value = PRESETS[key];
+      generate();
+    }
+
+    function neighborOffsets(flatTop) {
+      return flatTop
+        ? [[0,2],[-2,1],[-2,-1],[0,-2],[2,-1],[2,1]]
+        : [[2,0],[1,2],[-1,2],[-2,0],[-1,-2],[1,-2]];
+    }
+
+    function parsePolygon(raw) {
+      if (!raw || !raw.trim()) return [];
+      const nums = raw.split(',').map(s => Number(s.trim())).filter(n => !Number.isNaN(n)).map(Math.round);
+      const pts = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]]);
+      return pts;
+    }
+
+    function parseIslands(raw) {
+      if (!raw || !raw.trim()) return [];
+      return raw.split(';').map(parsePolygon).filter(p => p.length >= 3);
+    }
+
+    function parseCoordOpt(raw) {
+      if (!raw || !raw.trim() || raw.trim() === '0') return null;
+      const parts = raw.split(/[,\s]+/).filter(Boolean);
+      if (parts.length < 2) return null;
+      const x = Number(parts[0]), y = Number(parts[1]);
+      return (Number.isNaN(x) || Number.isNaN(y)) ? null : [Math.round(x), Math.round(y)];
+    }
+
+    function pointInPolygon(px, py, poly) {
+      if (poly.length < 3) return true;
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i], [xj, yj] = poly[j];
+        if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    }
+
+    function processFullString(input) {
+      const blocks = [];
+      const re = /([^()]*?)((?:\([^)]*\))+(?=(?:[^()]*\(|$)))/g;
+      let m;
+      while ((m = re.exec(input.trim())) !== null) {
+        const marker = (m[1] || '').trim() || 'L0';
+        const toks = [...m[2].matchAll(/\(([^)]*)\)/g)].map(t => t[1]);
+        if (toks.length === 0) continue;
+        const attrMap = {};
+        toks[0].split('/').filter(Boolean).forEach(t => {
+          const idx = t.indexOf('=');
+          if (idx > 0) attrMap[t.slice(0, idx).trim()] = t.slice(idx + 1).trim();
+        });
+        const nodes = [];
+        for (const nb of toks.slice(1)) {
+          const bits = nb.split('/');
+          if (bits.length >= 3) {
+            const area = parseInt(bits[1].trim(), 10);
+            if (!Number.isNaN(area)) {
+              nodes.push({ id: marker + '.' + bits[0].trim(), area, label: bits[2].trim() });
+            }
+          }
+        }
+        const isChild = (p, c) => c.startsWith(p + '.') && !c.slice(p.length + 1).includes('.');
+        const tree = nodes
+          .map(n => {
+            const children = nodes.filter(c => isChild(n.id, c.id));
+            const orig = n.id.slice(marker.length + 1);
+            if (children.length === 0 && (orig !== '1' || orig.includes('.'))) return null;
+            return [n, ...children];
+          })
+          .filter(Boolean)
+          .sort((a, b) => a[0].id.localeCompare(b[0].id));
+        blocks.push({
+          marker,
+          isNest: marker.toUpperCase().startsWith('N'),
+          seq: attrMap['Q'] || 'VRCCNE',
+          base: attrMap['B'] || '0',
+          entry: attrMap['E'] || '0',
+          scale: parseFloat(attrMap['X'] || '1') || 1,
+          outer: parsePolygon(attrMap['O'] || ''),
+          islands: parseIslands(attrMap['I'] || ''),
+          tree
+        });
+      }
+      return blocks;
+    }
+
+    const key = (x, y) => `${x},${y}`;
+
+    function solveLevel(prevFp, variantIdx, blk) {
+      const flatTop = blk.seq.toUpperCase().startsWith('HR');
+      const offsets = neighborOffsets(flatTop);
+      const inherit = !!(prevFp && prevFp.size > 0 && (blk.outer.length < 3 || blk.isNest));
+      const allowed = (x, y) => {
+        if (!pointInPolygon(x, y, blk.outer)) return false;
+        for (const isl of blk.islands) if (pointInPolygon(x, y, isl)) return false;
+        return inherit ? prevFp.has(key(x, y)) : true;
+      };
+
+      const seenIds = new Set();
+      let rawSum = 0;
+      for (const g of blk.tree) for (const n of g) if (!seenIds.has(n.id)) { seenIds.add(n.id); rawSum += Math.max(1, n.area); }
+      const xScale = blk.scale > 0 ? blk.scale : 1;
+      let cap = null;
+      if (inherit) cap = prevFp.size;
+      else if (blk.outer.length >= 3) {
+        const xs = blk.outer.map(p => p[0]), ys = blk.outer.map(p => p[1]);
+        const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+        let c = 0;
+        for (let y = minY; y <= maxY; y++) {
+          for (let x = minX; x <= maxX; x++) {
+            const pOk = flatTop
+              ? ((((x % 4) + 4) % 4 === 0 && ((y % 2) + 2) % 2 === 0) || (((x % 4) + 4) % 4 === 2 && ((y % 2) + 2) % 2 === 1))
+              : ((((y % 4) + 4) % 4 === 0 && ((x % 2) + 2) % 2 === 0) || (((y % 4) + 4) % 4 === 2 && ((x % 2) + 2) % 2 === 1));
+            if (pOk && allowed(x, y)) c++;
+          }
+        }
+        if (c > 0) cap = c;
+      }
+      const effScale = (cap !== null && rawSum * xScale > cap) ? cap / rawSum : xScale;
+      const scaleArea = a => Math.max(1, Math.round(Math.max(1, a) * effScale));
+
+      const occ = new Set();
+      const order = [], cells = {}, own = {}, labels = {}, targets = {}, links = [];
+      const ensure = n => {
+        if (!cells[n.id]) {
+          order.push(n.id);
+          cells[n.id] = [];
+          own[n.id] = new Set();
+          labels[n.id] = n.label;
+          targets[n.id] = scaleArea(n.area);
+        }
+      };
+      const addCell = (id, x, y) => {
+        const k = key(x, y);
+        if (allowed(x, y) && !occ.has(k)) {
+          occ.add(k);
+          cells[id].push([x, y]);
+          own[id].add(k);
+          return true;
+        }
+        return false;
+      };
+      const grow = (id, target) => {
+        const list = cells[id], os = own[id];
+        let stuck = false;
+        while (list.length < target && !stuck) {
+          let best = null, bestScore = -1e9;
+          for (const [cx, cy] of list) {
+            for (const [dx, dy] of offsets) {
+              const nx = cx + dx, ny = cy + dy, nk = key(nx, ny);
+              if (allowed(nx, ny) && !occ.has(nk)) {
+                let on = 0, ot = 0;
+                for (const [dx2, dy2] of offsets) {
+                  const ak = key(nx + dx2, ny + dy2);
+                  if (os.has(ak)) on++;
+                  else if (occ.has(ak)) ot++;
+                }
+                const sc = on * 10 - ot;
+                if (best === null || sc > bestScore || (sc === bestScore && (nx < best[0] || (nx === best[0] && ny < best[1])))) {
+                  bestScore = sc; best = [nx, ny];
+                }
+              }
+            }
+          }
+          if (best) addCell(id, best[0], best[1]);
+          else stuck = true;
+        }
+      };
+
+      for (const g of blk.tree) for (const n of g) ensure(n);
+
+      const pref = parseCoordOpt(blk.base) || parseCoordOpt(blk.entry) || [0, 0];
+      let anchor = pref;
+      if (!allowed(anchor[0], anchor[1])) {
+        if (inherit) {
+          let bestD = 1e18;
+          for (const k of prevFp) {
+            const [x, y] = k.split(',').map(Number);
+            const d = (x - pref[0]) ** 2 + (y - pref[1]) ** 2;
+            if (d < bestD && allowed(x, y)) { bestD = d; anchor = [x, y]; }
+          }
+        } else {
+          outerLoop: for (let r = 1; r <= 8; r++) {
+            for (const [dx, dy] of offsets) {
+              const nx = pref[0] + dx * r, ny = pref[1] + dy * r;
+              if (allowed(nx, ny)) { anchor = [nx, ny]; break outerLoop; }
+            }
+          }
+        }
+      }
+
+      if (blk.tree.length > 0 && blk.tree[0].length > 0) {
+        const root = blk.tree[0][0];
+        addCell(root.id, anchor[0], anchor[1]);
+        grow(root.id, targets[root.id]);
+      }
+
+      for (const g of blk.tree) {
+        if (g.length < 2) continue;
+        const parent = g[0], children = g.slice(1);
+        for (const c of children) links.push([parent.id, c.id]);
+        const pc = cells[parent.id];
+        const pcx = pc.length ? pc.reduce((s, p) => s + p[0], 0) / pc.length : 0;
+        const pcy = pc.length ? pc.reduce((s, p) => s + p[1], 0) / pc.length : 0;
+        const seenF = new Set(), frontier = [];
+        for (const [px, py] of pc) {
+          for (const [dx, dy] of offsets) {
+            const nx = px + dx, ny = py + dy, nk = key(nx, ny);
+            if (allowed(nx, ny) && !occ.has(nk) && !seenF.has(nk)) { seenF.add(nk); frontier.push([nx, ny]); }
+          }
+        }
+        frontier.sort((a, b) => Math.atan2(a[1] - pcy, a[0] - pcx) - Math.atan2(b[1] - pcy, b[0] - pcx));
+        const m = frontier.length, used = new Set();
+        for (let ci = 0; ci < children.length; ci++) {
+          if (m === 0) break;
+          const start = (variantIdx + Math.floor(ci * m / children.length)) % m;
+          for (let off = 0; off < m; off++) {
+            const cand = frontier[(start + off) % m], ck = key(cand[0], cand[1]);
+            if (!used.has(ck) && addCell(children[ci].id, cand[0], cand[1])) { used.add(ck); break; }
+          }
+        }
+        const maxT = Math.max(...children.map(c => targets[c.id]));
+        for (let s = 1; s <= maxT; s++) {
+          for (const c of children) {
+            if (cells[c.id].length > 0 && cells[c.id].length < Math.min(s, targets[c.id])) {
+              grow(c.id, Math.min(s, targets[c.id]));
+            }
+          }
+        }
+      }
+
+      // Metrics
+      const ownerMap = new Map();
+      const idIdx = new Map();
+      order.forEach((id, i) => idIdx.set(id, i));
+      let overlaps = 0;
+      order.forEach((id, i) => cells[id].forEach(([x, y]) => {
+        const k = key(x, y);
+        if (ownerMap.has(k)) overlaps++; else ownerMap.set(k, i);
+      }));
+      const adj = order.map(() => new Set());
+      const exposed = order.map(() => false);
+      let totalPerim = 0;
+      order.forEach((id, i) => {
+        for (const [x, y] of cells[id]) {
+          for (const [dx, dy] of offsets) {
+            const ak = key(x + dx, y + dy);
+            if (ownerMap.has(ak)) {
+              const j = ownerMap.get(ak);
+              if (j !== i) { adj[i].add(j); adj[j].add(i); }
+            } else { exposed[i] = true; totalPerim++; }
+          }
+        }
+      });
+      const depths = order.map(() => -1);
+      if (order.length > 0) {
+        depths[0] = 0;
+        const q = [0];
+        while (q.length > 0) {
+          const u = q.shift();
+          for (const v of adj[u]) if (depths[v] === -1) { depths[v] = depths[u] + 1; q.push(v); }
+        }
+      }
+      const totalHex = ownerMap.size;
+      const totalTarget = order.reduce((s, id) => s + targets[id], 0);
+      const created = order.filter(id => cells[id].length > 0).length;
+      const expCount = exposed.filter(Boolean).length;
+      const linksMet = links.filter(([p, c]) => adj[idIdx.get(p)].has(idIdx.get(c))).length;
+      const reach = depths.filter(d => d >= 0);
+      const meanDepth = reach.length ? reach.reduce((a, b) => a + b, 0) / reach.length : 0;
+      const maxDepth = reach.length ? Math.max(...reach) : 0;
+      const ci = totalPerim > 0 ? (4 * Math.PI * totalHex) / (totalPerim * totalPerim) : 0;
+
+      // HexelChain spine (5 steps, no backtracking)
+      const chain = [anchor], cSet = new Set([key(anchor[0], anchor[1])]);
+      let prevD = -1, cur = anchor;
+      while (chain.length < 5) {
+        let chosen = -1, next = null;
+        for (let d = 0; d < 6; d++) {
+          if (chosen === -1 && (prevD === -1 || d !== (prevD + 3) % 6)) {
+            const nx = cur[0] + offsets[d][0], ny = cur[1] + offsets[d][1], nk = key(nx, ny);
+            if (allowed(nx, ny) && !cSet.has(nk)) { chosen = d; next = [nx, ny]; }
+          }
+        }
+        if (chosen === -1) break;
+        cSet.add(key(next[0], next[1]));
+        chain.push(next);
+        cur = next;
+        prevD = chosen;
+      }
+
+      return {
+        out: {
+          marker: blk.marker, seq: blk.seq, flatTop, outer: blk.outer, islands: blk.islands,
+          rooms: order.map((id, i) => ({ id, label: labels[id], target: targets[id], coords: cells[id], exposed: exposed[i], depth: depths[i] })),
+          chain,
+          metrics: {
+            totalRooms: order.length, created, totalHex, totalTarget, totalPerim,
+            ci: Number(ci.toFixed(4)), expCount, expPct: Number((order.length ? expCount / order.length * 100 : 0).toFixed(1)),
+            linksMet, linksTotal: links.length, meanDepth: Number(meanDepth.toFixed(2)), maxDepth, overlaps
+          }
+        },
+        fp: occ
+      };
+    }
+
+    function renderSvg(levels, showChain) {
+      const scale = 16, pad = 34;
+      let offsetX = 0, maxH = 220;
+      const parts = [];
+      for (const lvl of levels) {
+        const all = [];
+        lvl.rooms.forEach(r => r.coords.forEach(p => all.push(p)));
+        lvl.outer.forEach(p => all.push(p));
+        if (all.length === 0) continue;
+        const minX = Math.min(...all.map(p => p[0])) * scale - pad;
+        const maxX = Math.max(...all.map(p => p[0])) * scale + pad;
+        const minY = Math.min(...all.map(p => p[1])) * scale - pad;
+        const maxY = Math.max(...all.map(p => p[1])) * scale + pad;
+        const w = Math.max(220, maxX - minX);
+        const h = Math.max(220, maxY - minY + 26);
+        if (h > maxH) maxH = h;
+        const tx = x => offsetX + (x * scale - minX);
+        const ty = y => 26 + (maxY - y * scale);
+        const orientTag = lvl.flatTop ? 'HR' : 'VR';
+        parts.push(`<text x="${(offsetX + 8).toFixed(1)}" y="17" font-family="sans-serif" font-size="11" font-weight="bold" fill="#1e293b">${lvl.marker} (${orientTag}) — ${lvl.metrics.created}/${lvl.metrics.totalRooms} rooms, ${lvl.metrics.totalHex} hex, CI=${lvl.metrics.ci.toFixed(4)}</text>`);
+        if (lvl.outer.length >= 3) {
+          parts.push(`<polygon points="${lvl.outer.map(p => `${tx(p[0]).toFixed(1)},${ty(p[1]).toFixed(1)}`).join(' ')}" fill="#f8fafc" stroke="#334155" stroke-width="1.3" stroke-dasharray="5,3"/>`);
+        }
+        for (const isl of lvl.islands) {
+          parts.push(`<polygon points="${isl.map(p => `${tx(p[0]).toFixed(1)},${ty(p[1]).toFixed(1)}`).join(' ')}" fill="#cbd5e1" stroke="#475569" stroke-width="1"/>`);
+        }
+        // Exact tessellating integer-lattice Hygrid hexagon vertices (dual of VR/HR neighbor offsets):
+        //   VR (pointy-top): (0,±1.5), (±1,±0.5)  — tiles (2,0) and (±1,±2) with zero gap/overlap
+        //   HR (flat-top):   (±1.5,0), (±0.5,±1)  — exact (dx, dy) transpose for (0,2) and (±2,±1)
+        const hexOffsets = lvl.flatTop
+          ? [[1.5,0],[0.5,1],[-0.5,1],[-1.5,0],[-0.5,-1],[0.5,-1]]
+          : [[0,1.5],[1,0.5],[1,-0.5],[0,-1.5],[-1,-0.5],[-1,0.5]];
+        lvl.rooms.forEach((r, ri) => {
+          const col = PALETTE[ri % PALETTE.length];
+          for (const [x, y] of r.coords) {
+            const pts = hexOffsets.map(([dx, dy]) => `${tx(x + dx).toFixed(1)},${ty(y + dy).toFixed(1)}`);
+            parts.push(`<polygon points="${pts.join(' ')}" fill="${col}" fill-opacity="0.88" stroke="#fff" stroke-width="0.9"/>`);
+          }
+          if (r.coords.length > 0) {
+            const lx = r.coords.reduce((s, p) => s + tx(p[0]), 0) / r.coords.length;
+            const ly = r.coords.reduce((s, p) => s + ty(p[1]), 0) / r.coords.length;
+            parts.push(`<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold" fill="#fff">${r.label}</text>`);
+          }
+        });
+        if (showChain && lvl.chain.length >= 2) {
+          const sPts = lvl.chain.map(p => `${tx(p[0]).toFixed(1)},${ty(p[1]).toFixed(1)}`).join(' ');
+          parts.push(`<polyline points="${sPts}" fill="none" stroke="#facc15" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+          lvl.chain.forEach(p => parts.push(`<circle cx="${tx(p[0]).toFixed(1)}" cy="${ty(p[1]).toFixed(1)}" r="2.6" fill="#0f172a" stroke="#facc15" stroke-width="1"/>`));
+        }
+        offsetX += w + 18;
+      }
+      const totalW = Math.max(260, offsetX);
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(totalW)}" height="${Math.ceil(maxH)}" viewBox="0 0 ${Math.ceil(totalW)} ${Math.ceil(maxH)}" style="background:#fff">${parts.join('')}</svg>`;
+    }
+
+    function downloadText(filename, text, mime) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function downloadVariantSvg(idx) {
+      const v = lastVariants[idx];
+      if (!v) return;
+      downloadText(`hyquan_rank_${idx + 1}_var_${v.variant + 1}.svg`, v.svg, 'image/svg+xml');
+    }
+
+    function downloadAllJson() {
+      if (!lastVariants.length) return;
+      const clean = lastVariants.map(v => ({ variant: v.variant + 1, score: v.score, levels: v.levels }));
+      downloadText('hyquan_variants.json', JSON.stringify(clean, null, 2), 'application/json');
+    }
+
+    function generate() {
+      const spec = document.getElementById('spec').value.trim();
+      const topN = Math.max(1, Math.min(24, parseInt(document.getElementById('topN').value || '24', 10)));
+      const orientMode = document.getElementById('orientMode').value;
+      const showChain = document.getElementById('showChain').checked;
+      const blocks = processFullString(spec);
+      const status = document.getElementById('status');
+      const gallery = document.getElementById('gallery');
+      if (blocks.length === 0) {
+        status.textContent = 'No valid Hywe blocks found.';
+        gallery.innerHTML = '';
+        return;
+      }
+
+      const t0 = performance.now();
+      const variants = [];
+      for (let v = 0; v < topN; v++) {
+        const useHr = orientMode === 'hr' || (orientMode === 'both' && v % 2 === 1);
+        const rotIdx = orientMode === 'both' ? Math.floor(v / 2) : v;
+        let prevFp = null;
+        const levels = [];
+        for (const blk of blocks) {
+          const overrideBlk = { ...blk, seq: useHr ? 'HR' : 'VR' };
+          const res = solveLevel(prevFp, rotIdx, overrideBlk);
+          levels.push(res.out);
+          prevFp = res.fp;
+        }
+        const score = levels.reduce((s, o) => s + o.metrics.linksMet * 100 + o.metrics.created * 50 + o.metrics.ci * 100 + o.metrics.expPct * 0.5, 0);
+        variants.push({ variant: v, orient: useHr ? 'HR' : 'VR', score: Number(score.toFixed(2)), levels, svg: renderSvg(levels, showChain) });
+      }
+      variants.sort((a, b) => b.score - a.score);
+      lastVariants = variants;
+      const dt = (performance.now() - t0).toFixed(1);
+      status.textContent = `Generated ${variants.length} ranked variants across ${blocks.length} level(s) in ${dt} ms.`;
+
+      gallery.innerHTML = variants.map((v, rank) => {
+        const m = v.levels[0].metrics;
+        return `<div class="card">
+          <div class="card-head">
+            <span class="card-title">Rank #${rank + 1} (${v.orient} &bull; Var #${v.variant + 1})</span>
+            <span class="card-actions"><button onclick="downloadVariantSvg(${rank})">SVG</button></span>
+          </div>
+          <div class="svg-wrap">${v.svg}</div>
+          <div class="meta">Rooms ${m.created}/${m.totalRooms} &bull; Hex ${m.totalHex}/${m.totalTarget} &bull; Links ${m.linksMet}/${m.linksTotal} &bull; CI ${m.ci.toFixed(4)} &bull; Exp ${m.expPct.toFixed(1)}% &bull; Depth ${m.meanDepth}/${m.maxDepth} &bull; Overlaps ${m.overlaps}</div>
+        </div>`;
+      }).join('');
+    }
+
+    document.getElementById('spec').value = PRESETS['15room'];
+    generate();
+  </script>
+</body>
+</html>
