@@ -44,17 +44,30 @@ On the 15-room benchmark, **9 / 24 variants** achieved `15/15` rooms and `14/14`
 ```powershell
 dotnet test tests/Hyquan.Tests.fsproj
 ```
-Runs all **23** dependency-free F# tests covering parity rules, statevector QAOA/Grover amplification, `O(w)` ripple-borrow arithmetic, polygon masking, 6-cycle chain checks, and `HyweSyntax` parsing.
+Runs all **27** dependency-free F# tests covering parity rules, statevector QAOA/Grover amplification, `O(w)` ripple-borrow arithmetic, polygon masking, 6-cycle chain checks, anti-tail triangle compactness, boundary wall-support bias, reserved-slot Grover (`92.6%` in 1 iter), `LayoutOutput` tail/exposure/CI reporting, and `HyweSyntax` parsing.
 
-## 3. Running Q# Circuits & Resource Estimator (VS Code QDK)
+## 3. Running Q# Circuits & Resource Estimator
+
+### A. Zero-Install Browser WASM (`docs/index.html` → **Live Q# (WASM)** tab)
+Open `https://vykrum.github.io/Hyquan/` (uses Microsoft's official `qsharp-lang@1.35.0` WASM compiler directly in your browser — zero Python, zero Node):
+- Run or estimate **`SampleBell()`** (verified: `450` phys q, `4 µs`, `rQOPS 4.50M`, `51.1 ms` in browser), **`SampleReservedBaseSelectorSmall()`** (12q), **`SampleMultiRoomPartition7Compact()`** (12q), and **`SampleHexelChain5Pointy()`** (8q).
+- In the **Layout Studio** tab, toggle **`Use live Q# WASM (≤3 children)`** to drive child-seed angles from real `SampleMultiRoomPartition7Compact()` measurement shots.
+
+### B. VS Code + Microsoft Quantum Development Kit (QDK)
 Open the repo in VS Code with **Microsoft Quantum Development Kit (QDK)** installed, open any file in `src/`, and click the CodeLens link above an entry point:
 
 - **Click `Run` (local Q# simulator, ≤ 16 qubits):**
   - `SampleBaseSelectorSmall()` (`12` qubits) — `src/BaseSelector.qs`
+  - `SampleReservedBaseSelectorSmall()` (`12` qubits, `reserved=[1,5,9]`, 1 iter) — `src/BaseSelector.qs`
   - `SampleRingBaseSelector()` (`16` qubits) — `src/BaseSelector.qs`
   - `SampleMultiRoomPartition7Optimized()` (`12` qubits) — `src/MultiRoomPartition.qs`
+  - `SampleMultiRoomPartition7Compact()` (`12` qubits + 4 reused ancillas, anti-tail triangle) — `src/MultiRoomPartition.qs`
+  - `SampleCompactMultiRoomLayoutSummary()` (full `LayoutReport` in pure Q#) — `src/LayoutOutput.qs`
   - `SampleHexelChain5Pointy()` / `SampleHexelChain5Flat()` (`12` qubits) — `src/HexelChain.qs`
-- **Click `Estimate` (Azure Quantum Resource Estimator, new chain targets):**
+- **Click `Estimate` (Azure Quantum Resource Estimator — pending RE targets to log):**
+  - `SampleMultiRoomPartition7Compact()` (`12` logical qubits + 4 reused ancillas) — `src/MultiRoomPartition.qs`
+  - `SampleReservedBaseSelectorSmall()` (`12` qubits, 1 iter) — `src/BaseSelector.qs`
+  - `EstimateUnboundCoxel50BoundedXY()` (`61` qubits, zero-ancilla wall bias) — `src/UnboundCoxel.qs`
   - `EstimateHexelChain9()` (`24` qubits, 8 steps) — `src/HexelChain.qs`
   - `EstimateSelfAvoidingChain7()` (`18` qubits, 6 steps, no backtracking / no regular hexagon loop) — `src/HexelChain.qs`
 
