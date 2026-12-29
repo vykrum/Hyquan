@@ -531,6 +531,112 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         }
       }
 
+      // Compactness polish: fill enclosed 1-cell voids + eliminate protruding 1-neighbor tails/lobes
+      const ownerPre = new Map();
+      const idxMapPre = new Map();
+      order.forEach((id, i) => { idxMapPre.set(id, i); cells[id].forEach(([x, y]) => ownerPre.set(key(x, y), i)); });
+      const treeAdj = order.map(() => new Set());
+      for (const [p, c] of links) {
+        const pi = idxMapPre.get(p), ci = idxMapPre.get(c);
+        treeAdj[pi].add(ci); treeAdj[ci].add(pi);
+      }
+      const isConnWithout = (ownSet, skipKey) => {
+        const need = ownSet.has(skipKey) ? ownSet.size - 1 : ownSet.size;
+        if (need <= 1) return true;
+        let start = null;
+        for (const k of ownSet) if (k !== skipKey) { start = k; break; }
+        if (!start) return true;
+        const vis = new Set([start]), q = [start];
+        while (q.length > 0) {
+          const [cx, cy] = q.shift().split(',').map(Number);
+          for (const [dx, dy] of offsets) {
+            const nk = key(cx + dx, cy + dy);
+            if (ownSet.has(nk) && nk !== skipKey && !vis.has(nk)) { vis.add(nk); q.push(nk); }
+          }
+        }
+        return vis.size === need;
+      };
+      const setsTouch = (a, b) => {
+        const [sm, lg] = a.size <= b.size ? [a, b] : [b, a];
+        for (const k of sm) {
+          const [cx, cy] = k.split(',').map(Number);
+          for (const [dx, dy] of offsets) if (lg.has(key(cx + dx, cy + dy))) return true;
+        }
+        return false;
+      };
+      // Pass A: fill enclosed voids AND boundary pockets (treating O=/I= walls as boundary support)
+      for (let p = 0; p < 6; p++) {
+        const toAdd = [], seenE = new Set();
+        for (const k of ownerPre.keys()) {
+          const [cx, cy] = k.split(',').map(Number);
+          for (const [dx, dy] of offsets) {
+            const nx = cx + dx, ny = cy + dy, nk = key(nx, ny);
+            if (allowed(nx, ny) && !ownerPre.has(nk) && !seenE.has(nk)) {
+              seenE.add(nk);
+              const cnts = new Map(); let tot = 0, walls = 0;
+              for (const [dx2, dy2] of offsets) {
+                const ax = nx + dx2, ay = ny + dy2;
+                const o = ownerPre.get(key(ax, ay));
+                if (o !== undefined) { tot++; cnts.set(o, (cnts.get(o) || 0) + 1); }
+                else if (!allowed(ax, ay)) walls++;
+              }
+              if (tot >= 3 || (tot >= 2 && tot + walls >= 4)) {
+                let bestR = -1, bestC = -1, bestRatio = 1e9;
+                for (const [r, c] of cnts.entries()) {
+                  const rid = order[r];
+                  const ratio = cells[rid].length / Math.max(1, targets[rid]);
+                  if (c > bestC || (c === bestC && (ratio < bestRatio || (ratio === bestRatio && r < bestR)))) {
+                    bestC = c; bestRatio = ratio; bestR = r;
+                  }
+                }
+                if (bestR >= 0) toAdd.push([nx, ny, nk, bestR]);
+              }
+            }
+          }
+        }
+        for (const [nx, ny, nk, rIdx] of toAdd) {
+          if (!ownerPre.has(nk)) {
+            const rid = order[rIdx];
+            ownerPre.set(nk, rIdx); occ.add(nk); cells[rid].push([nx, ny]); own[rid].add(nk);
+          }
+        }
+      }
+      // Pass B: eliminate protruding 1-neighbor tails while preserving connectivity & parent-child links
+      for (let pass = 0; pass < 8; pass++) {
+        let moved = false;
+        for (let fi = 0; fi < order.length; fi++) {
+          const fid = order[fi], fOwn = own[fid];
+          const snap = cells[fid].slice();
+          for (const [cx, cy] of snap) {
+            if (fOwn.size <= 2) continue;
+            const ck = key(cx, cy);
+            let on = 0; const oth = new Map();
+            for (const [dx, dy] of offsets) {
+              const o = ownerPre.get(key(cx + dx, cy + dy));
+              if (o !== undefined) { if (o === fi) on++; else oth.set(o, (oth.get(o) || 0) + 1); }
+            }
+            if (on <= 1 && oth.size > 0) {
+              let ti = -1, tc = -1;
+              for (const [r, c] of oth.entries()) if (c > tc || (c === tc && r < ti)) { tc = c; ti = r; }
+              if (tc >= 2 && tc > on && isConnWithout(fOwn, ck)) {
+                const tid = order[ti], tOwn = own[tid];
+                const touching = [...treeAdj[fi]].filter(o => o !== ti && setsTouch(fOwn, own[order[o]]));
+                fOwn.delete(ck); tOwn.add(ck);
+                if (touching.every(o => setsTouch(fOwn, own[order[o]]))) {
+                  ownerPre.set(ck, ti);
+                  cells[fid] = cells[fid].filter(p => !(p[0] === cx && p[1] === cy));
+                  cells[tid].push([cx, cy]);
+                  moved = true;
+                } else {
+                  tOwn.delete(ck); fOwn.add(ck);
+                }
+              }
+            }
+          }
+        }
+        if (!moved) break;
+      }
+
       // Metrics
       const ownerMap = new Map();
       const idIdx = new Map();

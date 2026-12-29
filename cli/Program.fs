@@ -446,6 +446,139 @@ let private solveLevelRecursive (prevFootprint: HashSet<int * int> option) (vari
                     if roomCells.[c.Id].Count > 0 && roomCells.[c.Id].Count < t then
                         growRoomCells offsets allowed occupied roomCells.[c.Id] roomOwn.[c.Id] t
 
+    // --- Compactness Polish: Fill Enclosed Gaps + Eliminate 1-Neighbor Tails/Bridges ---
+    // Preserves internal room connectivity and EVERY currently adjacent parent-child link.
+    let allIdsPre = roomOrder.ToArray()
+    let idToIdxPre = Dictionary<string, int>()
+    for i = 0 to allIdsPre.Length - 1 do idToIdxPre.[allIdsPre.[i]] <- i
+    let ownerPre = Dictionary<int * int, int>()
+    for i = 0 to allIdsPre.Length - 1 do
+        for c in roomCells.[allIdsPre.[i]] do
+            ownerPre.[c] <- i
+
+    let treeAdj = Array.init allIdsPre.Length (fun _ -> HashSet<int>())
+    for pId, cId in parentChildLinks do
+        let pi, ci = idToIdxPre.[pId], idToIdxPre.[cId]
+        treeAdj.[pi].Add(ci) |> ignore
+        treeAdj.[ci].Add(pi) |> ignore
+
+    let isConnectedWithout (own: HashSet<int * int>) (skip: (int * int) option) =
+        let targetCount = match skip with Some s when own.Contains(s) -> own.Count - 1 | _ -> own.Count
+        if targetCount <= 1 then true
+        else
+            let startOpt = own |> Seq.tryFind (fun c -> match skip with Some s -> c <> s | None -> true)
+            match startOpt with
+            | None -> true
+            | Some start ->
+                let vis = HashSet<int * int>()
+                let q = Queue<int * int>()
+                vis.Add(start) |> ignore
+                q.Enqueue(start)
+                while q.Count > 0 do
+                    let cx, cy = q.Dequeue()
+                    for dx, dy in offsets do
+                        let nb = (cx + dx, cy + dy)
+                        if own.Contains(nb) && (match skip with Some s -> nb <> s | None -> true) && vis.Add(nb) then
+                            q.Enqueue(nb)
+                vis.Count = targetCount
+
+    let setsTouch (a: HashSet<int * int>) (b: HashSet<int * int>) =
+        let small, large = if a.Count <= b.Count then a, b else b, a
+        let mutable found = false
+        for cx, cy in small do
+            if not found then
+                for dx, dy in offsets do
+                    if not found && large.Contains((cx + dx, cy + dy)) then
+                        found <- true
+        found
+
+    // Pass A: Fill enclosed voids AND boundary pockets (treating O=/I= walls as boundary support)
+    // Assigns each void to the adjacent room with the most shared edges (ties broken by lowest fill ratio).
+    for _ = 1 to 6 do
+        let toAdd = ResizeArray<(int * int) * int>()
+        let checkedEmpty = HashSet<int * int>()
+        for kv in ownerPre do
+            let cx, cy = kv.Key
+            for dx, dy in offsets do
+                let nb = (cx + dx, cy + dy)
+                if allowed nb && not (ownerPre.ContainsKey(nb)) && checkedEmpty.Add(nb) then
+                    let nx, ny = nb
+                    let nbrCounts = Dictionary<int, int>()
+                    let mutable occCnt = 0
+                    let mutable wallCnt = 0
+                    for dx2, dy2 in offsets do
+                        let adj = (nx + dx2, ny + dy2)
+                        let mutable o = -1
+                        if ownerPre.TryGetValue(adj, &o) then
+                            occCnt <- occCnt + 1
+                            let cur = match nbrCounts.TryGetValue(o) with true, v -> v | _ -> 0
+                            nbrCounts.[o] <- cur + 1
+                        elif not (allowed adj) then
+                            wallCnt <- wallCnt + 1
+                    if occCnt >= 3 || (occCnt >= 2 && occCnt + wallCnt >= 4) then
+                        let bestRoom =
+                            nbrCounts
+                            |> Seq.maxBy (fun kv ->
+                                let rId = allIdsPre.[kv.Key]
+                                let ratio = float roomCells.[rId].Count / float (max 1 roomTargets.[rId])
+                                kv.Value, -ratio, -kv.Key)
+                            |> fun kv -> kv.Key
+                        toAdd.Add((nb, bestRoom))
+        for coord, rIdx in toAdd do
+            if not (ownerPre.ContainsKey(coord)) then
+                let rId = allIdsPre.[rIdx]
+                ownerPre.[coord] <- rIdx
+                occupied.Add(coord) |> ignore
+                roomCells.[rId].Add(coord)
+                roomOwn.[rId].Add(coord) |> ignore
+
+    // Pass B: Eliminate protruding 1-neighbor tails & thin lobes where another room holds strictly more neighbors
+    let mutable movedAny = true
+    let mutable passLeft = 8
+    while movedAny && passLeft > 0 do
+        movedAny <- false
+        passLeft <- passLeft - 1
+        for fromIdx = 0 to allIdsPre.Length - 1 do
+            let fromId = allIdsPre.[fromIdx]
+            let fromOwn = roomOwn.[fromId]
+            let snap = roomCells.[fromId].ToArray()
+            for coord in snap do
+                if fromOwn.Count > 2 then
+                    let cx, cy = coord
+                    let mutable ownNbrs = 0
+                    let otherCounts = Dictionary<int, int>()
+                    for dx, dy in offsets do
+                        let mutable o = -1
+                        if ownerPre.TryGetValue((cx + dx, cy + dy), &o) then
+                            if o = fromIdx then ownNbrs <- ownNbrs + 1
+                            else
+                                let cur = match otherCounts.TryGetValue(o) with true, v -> v | _ -> 0
+                                otherCounts.[o] <- cur + 1
+                    if ownNbrs <= 1 && otherCounts.Count > 0 then
+                        let bestKv = otherCounts |> Seq.maxBy (fun kv -> kv.Value, -kv.Key)
+                        let toIdx = bestKv.Key
+                        let toNbrs = bestKv.Value
+                        if toNbrs >= 2 && toNbrs > ownNbrs && isConnectedWithout fromOwn (Some coord) then
+                            let toId = allIdsPre.[toIdx]
+                            let toOwn = roomOwn.[toId]
+                            // Snapshot adjacent tree links touching fromIdx
+                            let touching =
+                                treeAdj.[fromIdx]
+                                |> Seq.filter (fun other -> other <> toIdx && setsTouch fromOwn roomOwn.[allIdsPre.[other]])
+                                |> Seq.toArray
+                            fromOwn.Remove(coord) |> ignore
+                            toOwn.Add(coord) |> ignore
+                            let linksOk =
+                                touching |> Array.forall (fun other -> setsTouch fromOwn roomOwn.[allIdsPre.[other]])
+                            if linksOk then
+                                ownerPre.[coord] <- toIdx
+                                roomCells.[fromId].Remove(coord) |> ignore
+                                roomCells.[toId].Add(coord)
+                                movedAny <- true
+                            else
+                                toOwn.Remove(coord) |> ignore
+                                fromOwn.Add(coord) |> ignore
+
     // --- Compute Quantitative Metrics (Compactness, Exposure, Parent Links, Space Syntax Step Depth) ---
     let allIds = roomOrder.ToArray()
     let idToIdx = Dictionary<string, int>()
