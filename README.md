@@ -26,14 +26,16 @@ Pure Q# exploration of quantum-native discrete spatial algorithms inspired by `H
 - [05 — Quantum Macro-Increments & Override Logs](docs/05-quantum-increments.md)
 - [06 — From-Scratch Q# Encodings & Hybrid Observations](docs/06-from-scratch-observations.md)
 - [07 — Milestone Summary & Cross-Repo Impact](docs/07-milestone-summary.md)
+- [08 — Usage Guide & Head-to-Head 15-Room Benchmark](docs/08-usage-and-benchmark.md)
 
 ## Running & Testing
 
-- **Q# Circuits (VS Code):** Open this repository in VS Code with the **Microsoft Quantum Development Kit (QDK)** extension installed, then click **Run** or **Estimate** above operations like `SampleUnboundCoxel50Ring4XY()`, `EstimateBaseSelectorArithmetic100()`, `SampleMultiRoomPartition7Optimized()`, or `SampleCourtyardPlacement19()`.
-- **Standalone CLI (Hywe Syntax → Hygrid Coordinates, pure .NET 11):**
+- **Q# Circuits (VS Code):** Open this repository in VS Code with the **Microsoft Quantum Development Kit (QDK)** extension installed, then click **Run** or **Estimate** above operations like `SampleUnboundCoxel50Ring4XY()`, `EstimateBaseSelectorArithmetic100()`, `SampleMultiRoomPartition7Optimized()`, `SampleCourtyardPlacement19()`, or `EstimateSelfAvoidingChain7()`.
+- **Standalone CLI (Hywe Syntax → Hygrid Coordinates, JSON, & SVG, pure .NET 11):**
   ```powershell
-  dotnet run --project cli/Hyquan.Cli.fsproj -- "L0(Q=VRCCEE/L=0/W=30/H=30)(1/12/Core)(1.1/10/Living)(1.2/10/Kitchen)(1.3/10/Study)"
+  dotnet run --project cli/Hyquan.Cli.fsproj -- --svg out.svg "L0(Q=VRCCEE/O=-16,-16,16,-16,16,16,-16,16/I=1,-1,3,-1,3,1,1,1)(1/12/Foyer)(1.1/12/Living)(1.1.1/14/Dining)(1.2/10/Study)"
   ```
+  Pass `--json` for structured JSON output. See [08-usage-and-benchmark.md](docs/08-usage-and-benchmark.md) for full options and the 15-room benchmark vs. `Hywe.Core`.
 - **Statevector & Axiom Verification (.NET 11):** Run the dependency-free F# verification suite:
   ```powershell
   dotnet test tests/Hyquan.Tests.fsproj

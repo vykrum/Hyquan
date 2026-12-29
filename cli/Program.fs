@@ -586,11 +586,101 @@ let private solveLevelRecursive (prevFootprint: HashSet<int * int> option) (blk:
     }
     out, HashSet<int * int>(occupied)
 
+let private writeSvg (path: string) (outputs: LevelOutput[]) (levelPolys: ((int * int)[] * (int * int)[][])[]) =
+    let palette = [| "#4F46E5"; "#0D9488"; "#D97706"; "#DC2626"; "#7C3AED"; "#059669"; "#2563EB"; "#DB2777"; "#65A30D"; "#EA580C"; "#0891B2"; "#9333EA" |]
+    let scale = 18.0
+    let pad = 40.0
+    let sb = System.Text.StringBuilder()
+
+    // Compute combined bounding box across all levels (side-by-side layout)
+    let mutable curOffsetX = 0.0
+    let mutable maxH = 200.0
+    let panels = ResizeArray<string>()
+
+    for li = 0 to outputs.Length - 1 do
+        let lvl = outputs.[li]
+        let outerPoly, islands = levelPolys.[li]
+        let isFlat = lvl.Orientation.StartsWith("HR")
+        let allPts =
+            [| yield! lvl.Rooms |> Array.collect (fun r -> r.Coords |> Array.map (fun c -> c.[0], c.[1]))
+               yield! outerPoly |]
+        if allPts.Length > 0 then
+            let minX = (allPts |> Array.map fst |> Array.min |> float) * scale - pad
+            let maxX = (allPts |> Array.map fst |> Array.max |> float) * scale + pad
+            let minY = (allPts |> Array.map snd |> Array.min |> float) * scale - pad
+            let maxY = (allPts |> Array.map snd |> Array.max |> float) * scale + pad
+            let w = max 240.0 (maxX - minX)
+            let h = max 240.0 (maxY - minY + 32.0)
+            if h > maxH then maxH <- h
+
+            let tx x = curOffsetX + (float x * scale - minX)
+            let ty y = 32.0 + (maxY - float y * scale)
+            let psb = System.Text.StringBuilder()
+            psb.AppendLine($"""<text x="{curOffsetX + 12.0:F1}" y="20" font-family="sans-serif" font-size="13" font-weight="bold" fill="#1E293B">{lvl.Marker} ({lvl.Sequence}) — {lvl.Metrics.CreatedRooms}/{lvl.Metrics.TotalRooms} rooms, {lvl.Metrics.TotalHexels} hexels, CI={lvl.Metrics.CompactnessIndex:F4}, links={lvl.Metrics.ParentLinksMet}/{lvl.Metrics.ParentLinksTotal}</text>""") |> ignore
+
+            // Outer boundary polygon (O=)
+            if outerPoly.Length >= 3 then
+                let pts = outerPoly |> Array.map (fun (x, y) -> $"{tx x:F1},{ty y:F1}") |> String.concat " "
+                psb.AppendLine($"""<polygon points="{pts}" fill="#F8FAFC" stroke="#334155" stroke-width="1.5" stroke-dasharray="5,3"/>""") |> ignore
+
+            // Island obstacle polygons (I=)
+            for isl in islands do
+                if isl.Length >= 3 then
+                    let pts = isl |> Array.map (fun (x, y) -> $"{tx x:F1},{ty y:F1}") |> String.concat " "
+                    psb.AppendLine($"""<polygon points="{pts}" fill="#CBD5E1" stroke="#475569" stroke-width="1.2"/>""") |> ignore
+
+            // Draw hex cells per room
+            let rHex = scale * 1.05
+            for ri = 0 to lvl.Rooms.Length - 1 do
+                let room = lvl.Rooms.[ri]
+                let color = palette.[ri % palette.Length]
+                for c in room.Coords do
+                    let cx, cy = tx c.[0], ty c.[1]
+                    let angleOffset = if isFlat then 0.0 else Math.PI / 6.0
+                    let hexPts =
+                        Array.init 6 (fun k ->
+                            let ang = angleOffset + float k * (Math.PI / 3.0)
+                            $"{cx + rHex * Math.Cos(ang):F1},{cy + rHex * Math.Sin(ang):F1}")
+                        |> String.concat " "
+                    psb.AppendLine($"""<polygon points="{hexPts}" fill="{color}" fill-opacity="0.82" stroke="#FFFFFF" stroke-width="1.0"/>""") |> ignore
+                if room.Coords.Length > 0 then
+                    let lx = room.Coords |> Array.averageBy (fun c -> tx c.[0])
+                    let ly = room.Coords |> Array.averageBy (fun c -> ty c.[1])
+                    psb.AppendLine($"""<text x="{lx:F1}" y="{ly + 4.0:F1}" text-anchor="middle" font-family="sans-serif" font-size="9" font-weight="bold" fill="#FFFFFF">{room.Label}</text>""") |> ignore
+
+            // Draw HexelChain spine overlay
+            if lvl.HexelChainSpine.Length >= 2 then
+                let sPts = lvl.HexelChainSpine |> Array.map (fun c -> $"{tx c.[0]:F1},{ty c.[1]:F1}") |> String.concat " "
+                psb.AppendLine($"""<polyline points="{sPts}" fill="none" stroke="#FACC15" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>""") |> ignore
+                for c in lvl.HexelChainSpine do
+                    psb.AppendLine($"""<circle cx="{tx c.[0]:F1}" cy="{ty c.[1]:F1}" r="3.0" fill="#1E293B" stroke="#FACC15" stroke-width="1.2"/>""") |> ignore
+
+            panels.Add(psb.ToString())
+            curOffsetX <- curOffsetX + w + 24.0
+
+    let totalW = max 300.0 curOffsetX
+    sb.AppendLine($"""<svg xmlns="http://www.w3.org/2000/svg" width="{totalW:F0}" height="{maxH:F0}" viewBox="0 0 {totalW:F0} {maxH:F0}" style="background:#FFFFFF">""") |> ignore
+    for p in panels do sb.Append(p) |> ignore
+    sb.AppendLine("</svg>") |> ignore
+    System.IO.File.WriteAllText(path, sb.ToString())
+
 [<EntryPoint>]
 let main argv =
     let defaultSpec = "L0(Q=VRCCEE/L=0/W=30/H=30/O=-16,-16,16,-16,16,16,-16,16/I=1,-1,3,-1,3,1,1,1)(1/12/Foyer)(1.1/12/Living)(1.1.1/14/Dining)(1.1.1.1/12/Kitchen)(1.1.1.2/10/Bed-1)(1.1.1.3/10/Bed-2)(1.2/10/Study)"
     let emitJson = argv |> Array.exists (fun a -> a = "--json")
-    let args = argv |> Array.filter (fun a -> a <> "--json")
+    let mutable svgPath : string option = None
+    let filtered = ResizeArray<string>()
+    let mutable i = 0
+    while i < argv.Length do
+        if argv.[i] = "--json" then
+            i <- i + 1
+        elif argv.[i] = "--svg" && i + 1 < argv.Length then
+            svgPath <- Some argv.[i + 1]
+            i <- i + 2
+        else
+            filtered.Add(argv.[i])
+            i <- i + 1
+    let args = filtered.ToArray()
     let spec = if args.Length > 0 then String.concat " " args else defaultSpec
 
     let levels = HyweSyntax.processFullString spec
@@ -600,17 +690,22 @@ let main argv =
     else
         let mutable prevFp : HashSet<int * int> option = None
         let outList = ResizeArray<LevelOutput>()
+        let polyList = ResizeArray<(int * int)[] * (int * int)[][]>()
         for blk in levels do
+            let data = match blk with HyweSyntax.Level d | HyweSyntax.Nest d -> d
+            polyList.Add((HyweSyntax.parsePolygon data.Attributes.OuterBoundary, HyweSyntax.parseIslands data.Attributes.Islands))
             let out, fp = solveLevelRecursive prevFp blk
             outList.Add(out)
             prevFp <- Some fp
         let outputs = outList.ToArray()
+        svgPath |> Option.iter (fun p -> writeSvg p outputs (polyList.ToArray()))
         if emitJson then
             let opts = JsonSerializerOptions(WriteIndented = true)
             printfn "%s" (JsonSerializer.Serialize(outputs, opts))
         else
             printfn "Hyquan.Cli — Recursive Global-Ledger Hygrid Generator"
             printfn "Input: %s" spec
+            svgPath |> Option.iter (fun p -> printfn "SVG written: %s" p)
             printfn ""
             for lvl in outputs do
                 let m = lvl.Metrics
