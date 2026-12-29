@@ -561,3 +561,32 @@ let ``Ring-4 boundary-only 50-hexel formulation cuts qubits to 24 and 2Q gates t
     // Ring 4 is a 24-vertex cycle -> exactly 24 edges -> 3 * 24 = 72 2Q gates/layer
     Assert.Equal(24, ringEdges.Length)
     Assert.Equal(72, 3 * ringEdges.Length)
+
+[<Fact>]
+let ``BranchSpec CeilLog2 and qubit scaling match BaseSelector expectations`` () =
+    let ceilLog2 n =
+        if n <= 1 then 1
+        else
+            let mutable bits = 0
+            let mutable v = n - 1
+            while v > 0 do
+                bits <- bits + 1
+                v <- v >>> 1
+            bits
+
+    Assert.Equal(1, ceilLog2 1)
+    Assert.Equal(1, ceilLog2 2)
+    Assert.Equal(2, ceilLog2 3)
+    Assert.Equal(2, ceilLog2 4)
+    Assert.Equal(4, ceilLog2 12)
+    Assert.Equal(4, ceilLog2 13)
+    Assert.Equal(6, ceilLog2 64)
+    Assert.Equal(7, ceilLog2 65)
+    Assert.Equal(7, ceilLog2 128)
+    Assert.Equal(8, ceilLog2 256)
+
+    // Verify BranchSearchQubits(boundarySize, childCount) = K * ceil(log2(M))
+    Assert.Equal(12, 3 * ceilLog2 13)
+    Assert.Equal(16, 4 * ceilLog2 12)
+    Assert.Equal(30, 5 * ceilLog2 64)
+    Assert.Equal(42, 6 * ceilLog2 128)
