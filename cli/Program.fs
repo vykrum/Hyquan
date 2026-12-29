@@ -677,6 +677,7 @@ let main argv =
     let defaultSpec = "L0(Q=VRCCEE/L=0/W=30/H=30/O=-16,-16,16,-16,16,16,-16,16/I=1,-1,3,-1,3,1,1,1)(1/12/Foyer)(1.1/12/Living)(1.1.1/14/Dining)(1.1.1.1/12/Kitchen)(1.1.1.2/10/Bed-1)(1.1.1.3/10/Bed-2)(1.2/10/Study)"
     let emitJson = argv |> Array.exists (fun a -> a = "--json")
     let mutable svgPath : string option = None
+    let mutable svgDir : string option = None
     let mutable topN = 1
     let filtered = ResizeArray<string>()
     let mutable i = 0
@@ -685,6 +686,9 @@ let main argv =
             i <- i + 1
         elif argv.[i] = "--svg" && i + 1 < argv.Length then
             svgPath <- Some argv.[i + 1]
+            i <- i + 2
+        elif argv.[i] = "--svg-dir" && i + 1 < argv.Length then
+            svgDir <- Some argv.[i + 1]
             i <- i + 2
         elif argv.[i] = "--top" && i + 1 < argv.Length then
             match Int32.TryParse(argv.[i + 1]) with
@@ -747,6 +751,25 @@ let main argv =
                     let bestOuts, bestPolys = runVariant bestV
                     writeSvg p bestOuts bestPolys
                     printfn "SVG (best variant #%d) written: %s" (bestV + 1) p)
+                // Write SVGs + index.html gallery for ALL variants if --svg-dir is requested
+                svgDir |> Option.iter (fun dir ->
+                    System.IO.Directory.CreateDirectory(dir) |> ignore
+                    let html = System.Text.StringBuilder()
+                    html.AppendLine("<!doctype html><html><head><meta charset='utf-8'><title>Hyquan Variants Gallery</title>") |> ignore
+                    html.AppendLine("<style>body{font-family:sans-serif;background:#f1f5f9;margin:20px;color:#0f172a}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px}.card{background:#fff;border-radius:8px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.1)}.card img{width:100%;height:auto;border:1px solid #e2e8f0;border-radius:4px}.meta{font-size:12px;color:#475569;margin-top:6px}</style></head><body>") |> ignore
+                    html.AppendLine($"<h1>Hyquan.Cli — {variants.Length} Generated Variants</h1><div class='grid'>") |> ignore
+                    variants
+                    |> Array.iteri (fun rank (v, _, _) ->
+                        let vOuts, vPolys = runVariant v
+                        let fname = sprintf "rank_%02d_var_%02d.svg" (rank + 1) (v + 1)
+                        let fpath = System.IO.Path.Combine(dir, fname)
+                        writeSvg fpath vOuts vPolys
+                        let m = vOuts.[0].Metrics
+                        html.AppendLine($"<div class='card'><strong>Rank #{rank + 1} (Variant #{v + 1})</strong><img src='{fname}' alt='{fname}'/><div class='meta'>Rooms: {m.CreatedRooms}/{m.TotalRooms} | Hexels: {m.TotalHexels}/{m.TotalTargetHexels} | Links: {m.ParentLinksMet}/{m.ParentLinksTotal} | CI: {m.CompactnessIndex:F4} | Exp: {m.ExposedPct:F1}%% | Depth: {m.MeanStepDepth:F2}/{m.MaxStepDepth} | Overlaps: {m.Overlaps}</div></div>") |> ignore)
+                    html.AppendLine("</div></body></html>") |> ignore
+                    let indexPath = System.IO.Path.Combine(dir, "index.html")
+                    System.IO.File.WriteAllText(indexPath, html.ToString())
+                    printfn "Wrote %d SVGs + gallery: %s" variants.Length indexPath)
             0
         else
             let outputs, polys = runVariant 0
