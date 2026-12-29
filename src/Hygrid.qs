@@ -1,5 +1,6 @@
 namespace Hyquan.Quantum {
     open Microsoft.Quantum.Arrays;
+    open Microsoft.Quantum.Convert;
 
     /// Pointy-top (VR) integer Hygrid coordinate.
     /// Kept as a distinct newtype so VR and HR coordinates cannot be mixed at compile time.
@@ -120,5 +121,119 @@ namespace Hyquan.Quantum {
             }
         }
         return selected;
+    }
+
+    // --- Polygon Boundary (O=) & Obstacle Island (I=) Patch Filtering (zero extra qubits) ---
+
+    /// Ray-casting point-in-polygon check for integer Hygrid coordinate (px, py) against a closed
+    /// polygon vertex list [(x0,y0), (x1,y1), ...]. Empty polygon means unbounded (returns true).
+    function PointInPolygon(px : Int, py : Int, polygon : (Int, Int)[]) : Bool {
+        let n = Length(polygon);
+        if n < 3 {
+            return true;
+        }
+        let fx = IntAsDouble(px);
+        let fy = IntAsDouble(py);
+        mutable inside = false;
+        mutable j = n - 1;
+        for i in 0 .. n - 1 {
+            let (xi, yi) = polygon[i];
+            let (xj, yj) = polygon[j];
+            let fxi = IntAsDouble(xi);
+            let fyi = IntAsDouble(yi);
+            let fxj = IntAsDouble(xj);
+            let fyj = IntAsDouble(yj);
+            let straddles = (fyi > fy) != (fyj > fy);
+            if straddles {
+                let xIntersect = (fxj - fxi) * (fy - fyi) / (fyj - fyi) + fxi;
+                if fx < xIntersect {
+                    inside = not inside;
+                }
+            }
+            j = i;
+        }
+        return inside;
+    }
+
+    /// Returns true if (px, py) lies inside `outerPolygon` (when non-empty) and outside every island polygon.
+    function IsCoordAllowed(
+        px : Int,
+        py : Int,
+        outerPolygon : (Int, Int)[],
+        islands : (Int, Int)[][]
+    ) : Bool {
+        if not PointInPolygon(px, py, outerPolygon) {
+            return false;
+        }
+        for island in islands {
+            if Length(island) >= 3 and PointInPolygon(px, py, island) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Filters a raw canonical patch to allowed cells only, re-indexing edges so masked obstacles
+    /// shrink the quantum register instead of adding penalty qubits.
+    function FilterRawPatch(
+        rawCoords : (Int, Int)[],
+        rawEdges : (Int, Int)[],
+        outerPolygon : (Int, Int)[],
+        islands : (Int, Int)[][]
+    ) : ((Int, Int)[], (Int, Int)[]) {
+        mutable kept = [];
+        mutable remap = [-1, size = Length(rawCoords)];
+        for i in 0 .. Length(rawCoords) - 1 {
+            let (x, y) = rawCoords[i];
+            if IsCoordAllowed(x, y, outerPolygon, islands) {
+                remap w/= i <- Length(kept);
+                kept += [(x, y)];
+            }
+        }
+        mutable keptEdges = [];
+        for (u, v) in rawEdges {
+            let nu = remap[u];
+            let nv = remap[v];
+            if nu >= 0 and nv >= 0 {
+                keptEdges += [(nu, nv)];
+            }
+        }
+        return (kept, keptEdges);
+    }
+
+    /// Builds a typed pointy-top (VR) patch masked by an optional outer boundary polygon (O=)
+    /// and obstacle island polygons (I=).
+    function BuildMaskedPointyPatch(
+        radius : Int,
+        outerPolygon : (Int, Int)[],
+        islands : (Int, Int)[][]
+    ) : PointyPatch {
+        let (rawCoords, rawEdges) = BuildCanonicalHexBall(radius);
+        let (kept, keptEdges) = FilterRawPatch(rawCoords, rawEdges, outerPolygon, islands);
+        mutable coords = [];
+        for (x, y) in kept {
+            coords += [PointyCoord(x, y)];
+        }
+        return PointyPatch(coords, keptEdges);
+    }
+
+    /// Builds a typed flat-top (HR) patch masked by an optional outer boundary polygon (O=)
+    /// and obstacle island polygons (I=), explicitly keeping VR/HR separation.
+    function BuildMaskedFlatPatch(
+        radius : Int,
+        outerPolygon : (Int, Int)[],
+        islands : (Int, Int)[][]
+    ) : FlatPatch {
+        let (rawCoords, rawEdges) = BuildCanonicalHexBall(radius);
+        mutable transposed = [];
+        for (x, y) in rawCoords {
+            transposed += [(y, x)];
+        }
+        let (kept, keptEdges) = FilterRawPatch(transposed, rawEdges, outerPolygon, islands);
+        mutable coords = [];
+        for (x, y) in kept {
+            coords += [FlatCoord(x, y)];
+        }
+        return FlatPatch(coords, keptEdges);
     }
 }

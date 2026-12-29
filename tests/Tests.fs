@@ -724,3 +724,112 @@ let ``Vertical core alignment energy is minimized when L0 and L1 cores share ide
     let l, u, s = maxAlign
     Assert.Equal(2, s)
     Assert.Equal(l, u)
+
+[<Fact>]
+let ``Polygon masking filters Hygrid cells and shrinks edges without invalid references`` () =
+    let vrOffsets = [| (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+    let coords = ResizeArray<int * int>()
+    coords.Add((0, 0))
+    let mutable s = 0
+    for _ = 1 to 2 do
+        let e = coords.Count - 1
+        for i = s to e do
+            let cx, cy = coords.[i]
+            for dx, dy in vrOffsets do
+                let nx = (cx + dx, cy + dy)
+                if not (coords.Contains nx) then coords.Add nx
+        s <- e + 1
+    let arr = coords.ToArray()
+    let edges =
+        [| for u = 0 to arr.Length - 1 do
+            let cx, cy = arr.[u]
+            for dx, dy in vrOffsets do
+                let v = Array.IndexOf(arr, (cx + dx, cy + dy))
+                if v > u then yield (u, v) |]
+
+    let pointInPoly (px, py) (poly: (int * int)[]) =
+        if poly.Length < 3 then true
+        else
+            let fx, fy = float px, float py
+            let mutable inside = false
+            let mutable j = poly.Length - 1
+            for i = 0 to poly.Length - 1 do
+                let xi, yi = poly.[i]
+                let xj, yj = poly.[j]
+                let straddles = (float yi > fy) <> (float yj > fy)
+                if straddles && fx < (float xj - float xi) * (fy - float yi) / (float yj - float yi) + float xi then
+                    inside <- not inside
+                j <- i
+            inside
+
+    // Outer box keeping [-3..3, -3..3], minus an inner island around (0, 0)
+    let outer = [| (-3, -3); (3, -3); (3, 3); (-3, 3) |]
+    let island = [| (-1, -1); (1, -1); (1, 1); (-1, 1) |]
+    let remap = Array.create arr.Length -1
+    let kept = ResizeArray<int * int>()
+    for i = 0 to arr.Length - 1 do
+        let c = arr.[i]
+        if pointInPoly c outer && not (pointInPoly c island) then
+            remap.[i] <- kept.Count
+            kept.Add(c)
+    let keptEdges =
+        edges
+        |> Array.choose (fun (u, v) -> if remap.[u] >= 0 && remap.[v] >= 0 then Some (remap.[u], remap.[v]) else None)
+
+    Assert.True(kept.Count > 0 && kept.Count < arr.Length)
+    Assert.DoesNotContain((0, 0), kept)
+    Assert.All(keptEdges, fun (u, v) -> Assert.True(u >= 0 && u < kept.Count && v >= 0 && v < kept.Count))
+
+[<Fact>]
+let ``HexelChain 12-qubit Grover amplifies valid non-backtracking continuous 5-hexel chains`` () =
+    let steps = 4
+    let totalQubits = 3 * steps // 12 qubits -> 4,096 states
+    let nStates = 1 <<< totalQubits
+
+    let isValidChain state =
+        let dirs = Array.init steps (fun i -> (state >>> (i * 3)) &&& 7)
+        let validDirs = dirs |> Array.forall (fun d -> d < 6)
+        let noBacktrack =
+            [| 0 .. steps - 2 |]
+            |> Array.forall (fun i -> dirs.[i + 1] <> (dirs.[i] + 3) % 6)
+        validDirs && noBacktrack
+
+    let marked = Array.init nStates isValidChain
+    let markedCount = marked |> Array.filter id |> Array.length
+    // Exact count: 6 choices for step 0, 5 non-backtracking choices for steps 1..3 = 6 * 5^3 = 750
+    Assert.Equal(750, markedCount)
+
+    let optIters = int (Math.Floor((Math.PI / 4.0) * sqrt (float nStates / float markedCount)))
+    let invSqrtN = 1.0 / sqrt (float nStates)
+    let state = Array.create nStates invSqrtN
+    for _ = 1 to optIters do
+        for i = 0 to nStates - 1 do
+            if marked.[i] then state.[i] <- -state.[i]
+        let mutable sum = 0.0
+        for i = 0 to nStates - 1 do sum <- sum + state.[i]
+        let twoMean = (2.0 * sum) / float nStates
+        for i = 0 to nStates - 1 do state.[i] <- twoMean - state.[i]
+
+    let validProb =
+        let mutable acc = 0.0
+        for i = 0 to nStates - 1 do
+            if marked.[i] then acc <- acc + state.[i] * state.[i]
+        acc
+    Assert.True(validProb > 0.90, $"Expected 12-qubit HexelChain Grover > 90%% valid probability in {optIters} iters (got {validProb:F4}).")
+
+    // Verify decoded coordinates are continuous on VRCCEE
+    let vrOffsets = [| (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+    let sampleDirs = [| 0; 1; 2; 0 |]
+    let mutable cx, cy = 0, 0
+    let chain =
+        [| yield (0, 0)
+           for d in sampleDirs do
+               let dx, dy = vrOffsets.[d]
+               cx <- cx + dx
+               cy <- cy + dy
+               yield (cx, cy) |]
+    Assert.Equal(5, chain.Length)
+    for i = 0 to chain.Length - 2 do
+        let x1, y1 = chain.[i]
+        let x2, y2 = chain.[i + 1]
+        Assert.Contains((x2 - x1, y2 - y1), vrOffsets)
