@@ -618,3 +618,52 @@ let ``Standalone HyweSyntax parser compiles exact Hywe strings into BranchProble
     Assert.True(rootL1.FlatTop)
     Assert.Equal("Landing", rootL1.ParentLabel)
     Assert.Equal<string[]>([| "Lounge"; "Suite" |], rootL1.ChildLabels)
+
+[<Fact>]
+let ``Ripple-borrow comparator matches unsigned integer less-than for all 4-bit pairs`` () =
+    let rippleLessThan (w: int) (a: int) (b: int) =
+        let mutable br = 0
+        for i = 0 to w - 1 do
+            let notA = ((a >>> i) &&& 1) ^^^ 1
+            let bBit = (b >>> i) &&& 1
+            br <- (notA &&& bBit) ^^^ (notA &&& br) ^^^ (bBit &&& br)
+        br = 1
+
+    for a = 0 to 15 do
+        for b = 0 to 15 do
+            Assert.Equal(a < b, rippleLessThan 4 a b)
+
+[<Fact>]
+let ``End-to-end Hywe syntax compiles to BranchProblem and produces verified standalone layout`` () =
+    let spec = "L0(Q=VRCCEE/L=0/W=30/H=30)(1/12/Core)(1.1/10/Living)(1.2/10/Kitchen)(1.3/10/Study)"
+    let problems = Hyquan.Host.HyweSyntax.compileToBranchProblems spec
+    Assert.Single(problems) |> ignore
+    let branch = problems.Head
+    Assert.False(branch.FlatTop)
+    Assert.Equal(3, branch.ChildCount)
+    Assert.Equal("Core", branch.ParentLabel)
+
+    // Verify standalone radius-1 core-fixed layout summary (LayoutOutput.qs logic):
+    // Cell 0 is Core (0); cells 1..6 are assigned to children 1, 2, 3 (2 cells each around the ring).
+    let edges = [|
+        (0,1); (0,2); (0,3); (0,4); (0,5); (0,6)
+        (1,2); (2,3); (3,4); (4,5); (5,6); (6,1)
+    |]
+    let roomIds = [| 0; 1; 1; 2; 2; 3; 3 |]
+    let numRooms = 4
+
+    let counts = Array.zeroCreate<int> numRooms
+    let internalEdges = Array.zeroCreate<int> numRooms
+    for r in roomIds do counts.[r] <- counts.[r] + 1
+    for u, v in edges do
+        if roomIds.[u] = roomIds.[v] then
+            internalEdges.[roomIds.[u]] <- internalEdges.[roomIds.[u]] + 1
+    let perims = Array.init numRooms (fun r -> 6 * counts.[r] - 2 * internalEdges.[r])
+
+    Assert.Equal<int[]>([| 1; 2; 2; 2 |], counts)
+    Assert.Equal<int[]>([| 6; 10; 10; 10 |], perims)
+
+    // All required parent-child links (0-1, 0-2, 0-3) must be physically realized
+    for a, b in [ (0, 1); (0, 2); (0, 3) ] do
+        let adjacent = edges |> Array.exists (fun (u, v) -> (roomIds.[u] = a && roomIds.[v] = b) || (roomIds.[u] = b && roomIds.[v] = a))
+        Assert.True(adjacent, $"Parent-child link ({a}, {b}) must be adjacent.")

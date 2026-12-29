@@ -164,6 +164,107 @@ namespace Hyquan.Quantum {
         return RunBaseSelectorGrover(6, 7, 128, 1, 1);
     }
 
+    // --- O(w) Reversible Ripple-Borrow Comparator (replaces O(M^2) enumerated ApplyOnInt tables) ---
+
+    /// Flips `flag` if and only if the unsigned little-endian register `reg` is strictly less than
+    /// the classical constant `threshold`, using O(w) gates and w ancilla qubits (no ApplyOnInt loops).
+    operation ApplyLessThanConst(reg : Qubit[], threshold : Int, flag : Qubit) : Unit is Adj + Ctl {
+        let w = Length(reg);
+        let maxStates = 1 <<< w;
+        if threshold <= 0 {
+            // Never less than 0.
+        } elif threshold >= maxStates {
+            X(flag);
+        } else {
+            use borrow = Qubit[w + 1];
+            within {
+                for i in 0 .. w - 1 {
+                    let tBit = (threshold >>> i) &&& 1;
+                    // borrow[i+1] = MAJ(~reg[i], tBit, borrow[i])
+                    if tBit == 1 {
+                        // ~reg[i] & 1 ^ ~reg[i] & borrow[i] ^ 1 & borrow[i]
+                        within { X(reg[i]); } apply {
+                            CNOT(reg[i], borrow[i + 1]);
+                            CNOT(borrow[i], borrow[i + 1]);
+                            CCNOT(reg[i], borrow[i], borrow[i + 1]);
+                        }
+                    } else {
+                        // tBit == 0 -> borrow[i+1] = ~reg[i] & borrow[i]
+                        within { X(reg[i]); } apply {
+                            CCNOT(reg[i], borrow[i], borrow[i + 1]);
+                        }
+                    }
+                }
+            } apply {
+                CNOT(borrow[w], flag);
+            }
+        }
+    }
+
+    /// Flips `flag` if and only if unsigned little-endian `regA` < `regB`, using O(w) gates and w+1 ancillas.
+    operation ApplyLessThanRegs(regA : Qubit[], regB : Qubit[], flag : Qubit) : Unit is Adj + Ctl {
+        let w = Length(regA);
+        use borrow = Qubit[w + 1];
+        within {
+            for i in 0 .. w - 1 {
+                // borrow[i+1] = MAJ(~regA[i], regB[i], borrow[i])
+                within { X(regA[i]); } apply {
+                    CCNOT(regA[i], regB[i], borrow[i + 1]);
+                    CCNOT(regA[i], borrow[i], borrow[i + 1]);
+                    CCNOT(regB[i], borrow[i], borrow[i + 1]);
+                }
+            }
+        } apply {
+            CNOT(borrow[w], flag);
+        }
+    }
+
+    /// Phase oracle using O(w) arithmetic bounds checking (`ApplyLessThanConst`) and O(K^2 * w)
+    /// distinctness checks — scales cleanly to non-power-of-two large parent boundaries M.
+    operation ApplyArithmeticBaseOracle(
+        regs : Qubit[][],
+        boundarySize : Int
+    ) : Unit is Adj + Ctl {
+        let k = Length(regs);
+        let numPairs = (k * (k - 1)) / 2;
+        use inBoundsFlags = Qubit[k];
+        use pairFlags = Qubit[numPairs];
+        use phaseTarget = Qubit();
+
+        within {
+            for i in 0 .. k - 1 {
+                ApplyLessThanConst(regs[i], boundarySize, inBoundsFlags[i]);
+            }
+            for i in 0 .. k - 1 {
+                for j in i + 1 .. k - 1 {
+                    let p = i * k - (i * (i + 1)) / 2 + (j - i - 1);
+                    ApplyRegistersDistinct(regs[i], regs[j], pairFlags[p]);
+                }
+            }
+            X(phaseTarget);
+            H(phaseTarget);
+        } apply {
+            Controlled X(inBoundsFlags + pairFlags, phaseTarget);
+        }
+    }
+
+    /// Resource-estimation target: non-power-of-two parent boundary (M = 100, K = 5, 35 qubits)
+    /// using O(w) arithmetic bounds checking instead of enumerating [100..127].
+    operation EstimateBaseSelectorArithmetic100() : Int[] {
+        let totalQubits = 5 * 7; // 35 qubits
+        use allQubits = Qubit[totalQubits];
+        let regs = Chunks(7, allQubits);
+        ApplyToEachCA(H, allQubits);
+        ApplyArithmeticBaseOracle(regs, 100);
+        ApplyBaseGroverDiffusion(allQubits);
+        mutable chosen = [];
+        for reg in regs {
+            let bits = MResetEachZ(reg);
+            chosen += [ResultArrayAsInt(bits)];
+        }
+        return chosen;
+    }
+
     // --- Adjacency-Graph-Aware Base Selector (e.g. 4-edge ring [(0,1),(1,2),(2,3),(0,3)]) ---
 
     /// Flips `flag` if and only if two base registers encode distinct indices within cyclic
