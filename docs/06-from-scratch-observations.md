@@ -81,13 +81,26 @@ Replacing `ApplyAreaPenalty` + `Rx` mixer with exact Dicke-state preparation (`|
 | X-Mixer + `ApplyAreaPenalty` (`w_area = 4.0`) | `0.0469` | `0.1404` | Non-zero | `γ=[0.50, 0.50]`, `β=[0.80, 0.80]` |
 | **XY-Mixer + Dicke State `|D_4^7⟩`** | `0.1714` | **`0.5238`** (**3.73×**) | **`0.0000`** | `γ=[-0.40, 0.80]`, `β=[0.10, -0.10]` |
 
-### 6.2 Analytical Two-Qubit Gate Counts (Local RE Unavailable)
-Because Python / `qsharp` CLI is not installed in this environment, Azure Quantum Resource Estimator was **not** run; instead, exact per-layer two-qubit entangling gate counts were verified in `tests/Tests.fs`:
+### 6.2 Analytical Two-Qubit Gate Counts & Real Azure Quantum Resource Estimates
+Verified analytical per-layer two-qubit entangling gate counts in `tests/Tests.fs`:
 
 | Patch | Qubits (`N`) | Edges (`|E|`) | X-Mixer + Penalty (`|E| + C(N,2)`) | XY-Mixer (`3|E|`) | Reduction |
 | --- | --- | --- | --- | --- | --- |
 | Radius 2 | `19` | `42` | `213` | `126` | `1.69×` |
 | Radius 4 (50-hexel target) | `61` | `156` | **`1,986`** | **`468`** | **`4.24×`** |
+
+Real **Azure Quantum Resource Estimator** runs from the VS Code **Microsoft Quantum Development Kit (QDK)** extension (default surface-code assumptions):
+
+| Entry Point | Logical Search Qubits | T-Factory % | Physical Qubits | Runtime | T States / rQOPS |
+| --- | --- | --- | --- | --- | --- |
+| `SampleUnboundCoxel50Pointy()` (X-mixer + penalty) | `61` | `95.69 %` | `1,956,388` | `78 ms` | `21,470,589` |
+| **`SampleUnboundCoxel50XY()` (Dicke + XY-mixer)** | `61` | **`72.94 %`** | **`394,856`** (**4.95× fewer**) | `611 ms` | `19,473,685` |
+| **`EstimateBaseSelectorMedium()` (`M=64, K=5`, 1 iter)** | `30` | `75.29 %` | **`192,858`** | **`4 ms`** | `27,115,385` |
+| **`EstimateBaseSelectorLarge()` (`M=128, K=6`, 1 iter)** | `42` | **`59.17 %`** | **`212,690`** | **`8 ms`** | `32,166,667` |
+
+**Key Resource Estimator takeaways:**
+1. **XY-mixer pays off even more physically than analytically:** Cutting `ApplyAreaPenalty`'s all-to-all `Rzz` gates dropped physical qubits **4.95×** (`1.96M → 395k`) and reduced T-factory share from `95.69%` to `72.94%` (trading parallel T-factories for serial runtime `78 ms → 611 ms`).
+2. **Logarithmic `BaseSelector` scaling holds at physical-qubit level:** Scaling from `M=64, K=5` ($P \approx 9.1 \times 10^8$) to `M=128, K=6` ($P \approx 3.8 \times 10^{12}$ — **~4,200× larger** classical search space) increased physical qubits by only **10.3%** (`192,858 → 212,690`), with per-iteration runtime growing just `4 ms → 8 ms`. *(Full Grover search still multiplies per-iteration time by $\sim \sqrt{P}$ iterations, so this highlights both the logarithmic space advantage and the iteration-depth bottleneck.)*
 
 ### 6.3 Required-Adjacency Graph Oracle (`src/BaseSelector.qs`)
 Extended `BaseSelector.qs` with `ApplyPairAdjacencyCheck` and `ApplyAdjacencyGraphBaseOracle` enforcing both minimum spacing (`minGap`) and a required sibling adjacency graph (`requiredEdges` within `maxAdjDist`).
