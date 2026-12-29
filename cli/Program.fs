@@ -306,7 +306,7 @@ let private solveLevelRecursive (prevFootprint: HashSet<int * int> option) (vari
     let scaledSum = float rawSum * xScale
     let autoFitFactor =
         match capacityOpt with
-        | Some cap when scaledSum > float cap && scaledSum > 0.0 -> float cap / scaledSum
+        | Some cap when scaledSum > 0.0 && (outerPoly.Length >= 3 || scaledSum > float cap) -> float cap / scaledSum
         | _ -> 1.0
     let effectiveScale = xScale * autoFitFactor
     let scaleArea (raw: int) = max 1 (int (Math.Round(float (max 1 raw) * effectiveScale)))

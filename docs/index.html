@@ -418,7 +418,9 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         }
         if (c > 0) cap = c;
       }
-      const effScale = (cap !== null && rawSum * xScale > cap) ? cap / rawSum : xScale;
+      const effScale = (cap !== null && rawSum * xScale > 0 && (blk.outer.length >= 3 || rawSum * xScale > cap))
+        ? cap / rawSum
+        : xScale;
       const scaleArea = a => Math.max(1, Math.round(Math.max(1, a) * effScale));
 
       const occ = new Set();
