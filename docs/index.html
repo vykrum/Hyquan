@@ -189,6 +189,7 @@
     </div>
     <nav class="tabs">
       <button id="tab-studio" class="active" onclick="showTab('studio')">Layout Studio (SVG)</button>
+      <button id="tab-wasm" onclick="showTab('wasm')">Live Q# (WASM)</button>
       <button id="tab-qsharp" onclick="showTab('qsharp')">Q# Circuits &amp; RE Results</button>
     </nav>
   </header>
@@ -234,6 +235,38 @@
       </div>
 
       <div id="gallery" class="grid"></div>
+    </section>
+
+    <section id="panel-wasm" class="panel">
+      <div class="controls">
+        <label>Live Q# WASM Presets (runs real <code>.qs</code> in your browser &mdash; zero Python, zero Node)</label>
+        <div class="presets">
+          <button onclick="setQsharpPreset('bell')">Bell State (2q sanity check)</button>
+          <button onclick="setQsharpPreset('reserved')">BaseSelector Reserved Mask (12q Grover)</button>
+          <button onclick="setQsharpPreset('compact')">MultiRoom Anti-Tail Compact (12q QAOA)</button>
+          <button onclick="setQsharpPreset('chain')">HexelChain 5-Step (8q VRCCEE)</button>
+        </div>
+        <label for="qsCode">Q# Source (<code>main.qs</code>)</label>
+        <textarea id="qsCode" style="min-height:240px;"></textarea>
+        <div class="row">
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            Entry expr:
+            <input id="qsExpr" type="text" value="Hyquan.Live.SampleBell()" style="width:280px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-family:ui-monospace,Consolas,monospace;font-size:12px;" />
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            Shots:
+            <input id="qsShots" type="number" min="1" max="100" value="10" style="width:68px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;" />
+          </label>
+          <button id="btnQsRun" class="btn" onclick="window.runQsharpWasm()">Compile &amp; Run (WASM)</button>
+          <button id="btnQsEst" class="btn secondary" onclick="window.estimateQsharpWasm()">Estimate Resources</button>
+        </div>
+        <div id="qsStatus" class="status">Idle. Click <strong>Compile &amp; Run (WASM)</strong> to load Microsoft's official <code>qsharp-lang</code> WASM compiler (~6.6 MB, cached by browser).</div>
+      </div>
+
+      <div class="info-card">
+        <h2>Live Q# Output &amp; Histogram</h2>
+        <pre id="qsOutput" style="min-height:140px;white-space:pre-wrap;">(no run yet)</pre>
+      </div>
     </section>
 
     <section id="panel-qsharp" class="panel">
@@ -291,8 +324,10 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
 
     function showTab(name) {
       document.getElementById('tab-studio').classList.toggle('active', name === 'studio');
+      document.getElementById('tab-wasm').classList.toggle('active', name === 'wasm');
       document.getElementById('tab-qsharp').classList.toggle('active', name === 'qsharp');
       document.getElementById('panel-studio').classList.toggle('active', name === 'studio');
+      document.getElementById('panel-wasm').classList.toggle('active', name === 'wasm');
       document.getElementById('panel-qsharp').classList.toggle('active', name === 'qsharp');
     }
 
@@ -966,6 +1001,284 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
 
     document.getElementById('spec').value = PRESETS['15room'];
     generate();
+  </script>
+
+  <script type="module">
+    const QS_PRESETS = {
+      bell: {
+        expr: 'Hyquan.Live.SampleBell()',
+        shots: 20,
+        code: `namespace Hyquan.Live {
+    open Microsoft.Quantum.Measurement;
+
+    operation SampleBell() : Result[] {
+        use qs = Qubit[2];
+        H(qs[0]);
+        CNOT(qs[0], qs[1]);
+        return MResetEachZ(qs);
+    }
+}`
+      },
+      reserved: {
+        expr: 'Hyquan.Live.SampleReservedBaseSelectorSmall()',
+        shots: 12,
+        code: `namespace Hyquan.Live {
+    open Microsoft.Quantum.Arrays;
+    open Microsoft.Quantum.Convert;
+    open Microsoft.Quantum.Intrinsic;
+    open Microsoft.Quantum.Measurement;
+
+    operation ApplyLessThanConst(reg : Qubit[], threshold : Int, flag : Qubit) : Unit is Adj + Ctl {
+        let w = Length(reg);
+        use brw = Qubit[w + 1];
+        within {
+            for i in 0 .. w - 1 {
+                let tBit = (threshold >>> i) &&& 1;
+                if tBit == 1 {
+                    within { X(reg[i]); } apply {
+                        CNOT(reg[i], brw[i + 1]);
+                        CNOT(brw[i], brw[i + 1]);
+                        CCNOT(reg[i], brw[i], brw[i + 1]);
+                    }
+                } else {
+                    within { X(reg[i]); } apply {
+                        CCNOT(reg[i], brw[i], brw[i + 1]);
+                    }
+                }
+            }
+        } apply { CNOT(brw[w], flag); }
+    }
+
+    operation MarkDistinct(a : Qubit[], b : Qubit[], flag : Qubit) : Unit is Adj + Ctl {
+        let w = Length(a);
+        use eq = Qubit[w];
+        within {
+            for i in 0 .. w - 1 {
+                CNOT(a[i], eq[i]);
+                CNOT(b[i], eq[i]);
+                X(eq[i]);
+            }
+        } apply {
+            X(flag);
+            Controlled X(eq, flag);
+        }
+    }
+
+    operation MarkNotReserved(reg : Qubit[], reserved : Int[], flag : Qubit) : Unit is Adj + Ctl {
+        X(flag);
+        for slot in reserved {
+            ApplyOnInt(slot, X, reg, flag);
+        }
+    }
+
+    operation SampleReservedBaseSelectorSmall() : Int[] {
+        let m = 13;
+        let reserved = [1, 5, 9];
+        use qs = Qubit[12];
+        let regs = Chunks(4, qs);
+        ApplyToEachCA(H, qs);
+
+        // 1 Grover iteration: P(10,3)/4096 = 720/4096 -> ~92.6% valid unreserved
+        use inB = Qubit[3];
+        use okR = Qubit[3];
+        use dst = Qubit[3];
+        use tgt = Qubit();
+        within {
+            for i in 0 .. 2 {
+                ApplyLessThanConst(regs[i], m, inB[i]);
+                MarkNotReserved(regs[i], reserved, okR[i]);
+            }
+            MarkDistinct(regs[0], regs[1], dst[0]);
+            MarkDistinct(regs[0], regs[2], dst[1]);
+            MarkDistinct(regs[1], regs[2], dst[2]);
+            X(tgt);
+            H(tgt);
+        } apply {
+            Controlled X(inB + okR + dst, tgt);
+        }
+
+        within {
+            ApplyToEachCA(H, qs);
+            ApplyToEachCA(X, qs);
+        } apply {
+            Controlled Z(qs[0 .. 10], qs[11]);
+        }
+
+        mutable out = [];
+        for r in regs {
+            out += [ResultArrayAsInt(MResetEachZ(r))];
+        }
+        return out;
+    }
+}`
+      },
+      compact: {
+        expr: 'Hyquan.Live.SampleMultiRoomPartition7Compact()',
+        shots: 10,
+        code: `namespace Hyquan.Live {
+    open Microsoft.Quantum.Arrays;
+    open Microsoft.Quantum.Convert;
+    open Microsoft.Quantum.Intrinsic;
+    open Microsoft.Quantum.Measurement;
+
+    operation SameRoomRzz(a : Qubit[], b : Qubit[], gamma : Double, w : Double) : Unit is Adj + Ctl {
+        let theta = -0.5 * gamma * w;
+        Rzz(theta, a[0], b[0]);
+        Rzz(theta, a[1], b[1]);
+    }
+
+    operation TriangleReward(a : Qubit[], b : Qubit[], c : Qubit[], gamma : Double, w : Double) : Unit is Adj + Ctl {
+        use eqAB = Qubit[2];
+        use eqBC = Qubit[2];
+        within {
+            CNOT(a[0], eqAB[0]); CNOT(b[0], eqAB[0]); X(eqAB[0]);
+            CNOT(a[1], eqAB[1]); CNOT(b[1], eqAB[1]); X(eqAB[1]);
+            CNOT(b[0], eqBC[0]); CNOT(c[0], eqBC[0]); X(eqBC[0]);
+            CNOT(b[1], eqBC[1]); CNOT(c[1], eqBC[1]); X(eqBC[1]);
+        } apply {
+            Controlled R1([eqAB[0], eqAB[1], eqBC[0]], (gamma * w, eqBC[1]));
+        }
+    }
+
+    operation SampleMultiRoomPartition7Compact() : Int[] {
+        use qs = Qubit[12];
+        let ring = Chunks(2, qs);
+        ApplyToEachCA(H, qs);
+
+        let gammas = [0.80, 0.25];
+        let betas = [0.75, 0.55];
+        for layer in 0 .. 1 {
+            let g = gammas[layer];
+            let b = betas[layer];
+            for i in 0 .. 5 {
+                SameRoomRzz(ring[i], ring[(i + 1) % 6], g, 0.75);
+                TriangleReward(ring[i], ring[(i + 1) % 6], ring[(i + 2) % 6], g, 1.25);
+                Rz(0.5 * g * 0.6, ring[i][0]);
+                Rz(0.5 * g * 0.6, ring[i][1]);
+            }
+            for q in qs { Rx(2.0 * b, q); }
+        }
+
+        mutable roomIds = [0]; // center core cell fixed as room 0
+        for cell in ring {
+            roomIds += [ResultArrayAsInt(MResetEachZ(cell))];
+        }
+        return roomIds;
+    }
+}`
+      },
+      chain: {
+        expr: 'Hyquan.Live.SampleHexelChain5Pointy()',
+        shots: 12,
+        code: `namespace Hyquan.Live {
+    open Microsoft.Quantum.Arrays;
+    open Microsoft.Quantum.Convert;
+    open Microsoft.Quantum.Intrinsic;
+    open Microsoft.Quantum.Measurement;
+
+    operation SampleHexelChain5Pointy() : Int[] {
+        // 4 steps * 2 qubits = 8 qubits encoding turn indices 0..3 -> valid VR offsets
+        use qs = Qubit[8];
+        let steps = Chunks(2, qs);
+        ApplyToEachCA(H, qs);
+
+        // Mild phase bias favoring smooth continuing directions
+        for s in steps {
+            Rz(0.4, s[0]);
+            Rz(-0.2, s[1]);
+        }
+
+        mutable dirs = [];
+        for s in steps {
+            dirs += [ResultArrayAsInt(MResetEachZ(s))];
+        }
+        return dirs;
+    }
+}`
+      }
+    };
+
+    window.setQsharpPreset = (key) => {
+      const p = QS_PRESETS[key];
+      if (!p) return;
+      document.getElementById('qsCode').value = p.code;
+      document.getElementById('qsExpr').value = p.expr;
+      document.getElementById('qsShots').value = p.shots;
+    };
+    window.setQsharpPreset('bell');
+
+    let qsharpCompiler = null;
+    async function ensureCompiler() {
+      if (qsharpCompiler) return qsharpCompiler;
+      const status = document.getElementById('qsStatus');
+      status.textContent = 'Loading qsharp-lang WASM compiler from jsDelivr CDN (~6.6 MB)...';
+      const mod = await import('https://cdn.jsdelivr.net/npm/qsharp-lang@1.35.0/+esm');
+      const wasmUrl = 'https://cdn.jsdelivr.net/npm/qsharp-lang@1.35.0/lib/web/qsc_wasm_bg.wasm';
+      const resp = await fetch(wasmUrl);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching qsc_wasm_bg.wasm`);
+      const buf = await resp.arrayBuffer();
+      await mod.loadWasmModule(buf);
+      qsharpCompiler = await mod.getCompiler();
+      status.textContent = 'qsharp-lang WASM compiler ready (cached by browser).';
+      return qsharpCompiler;
+    }
+
+    window.runQsharpWasm = async () => {
+      const status = document.getElementById('qsStatus');
+      const outEl = document.getElementById('qsOutput');
+      const code = document.getElementById('qsCode').value;
+      const expr = document.getElementById('qsExpr').value.trim();
+      const shots = Math.max(1, Math.min(100, parseInt(document.getElementById('qsShots').value, 10) || 10));
+      outEl.textContent = 'Running...';
+      try {
+        const compiler = await ensureCompiler();
+        const t0 = performance.now();
+        const results = [];
+        const logs = [];
+        const program = { sources: [['main.qs', code]], languageFeatures: [] };
+        await compiler.run(program, expr, shots, {
+          onResult: (r) => results.push(typeof r === 'string' ? r : JSON.stringify(r)),
+          onMessage: (m) => logs.push(String(m)),
+          onDumpMachine: () => {},
+          onDisplayableState: () => {},
+          onMatrix: () => {}
+        });
+        const dt = (performance.now() - t0).toFixed(1);
+        const counts = new Map();
+        for (const r of results) counts.set(r, (counts.get(r) || 0) + 1);
+        const hist = [...counts.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .map(([val, cnt]) => `  ${String(cnt).padStart(3)}x (${((cnt * 100) / Math.max(1, results.length)).toFixed(1)}%)  ${val}`)
+          .join('\n');
+        let text = `Ran ${expr} for ${shots} shot(s) in ${dt} ms via real qsharp-lang WASM\n\nHistogram:\n${hist || '  (no result events)'}`;
+        if (logs.length > 0) text += `\n\nMessages:\n${logs.join('\n')}`;
+        outEl.textContent = text;
+        status.textContent = `Completed ${shots} shot(s) in ${dt} ms.`;
+      } catch (err) {
+        status.textContent = 'WASM execution error.';
+        outEl.textContent = `Error: ${err && err.message ? err.message : String(err)}\n\nTip: Browser WASM requires HTTPS/HTTP access to jsDelivr CDN (GitHub Pages works out of the box).`;
+      }
+    };
+
+    window.estimateQsharpWasm = async () => {
+      const status = document.getElementById('qsStatus');
+      const outEl = document.getElementById('qsOutput');
+      const code = document.getElementById('qsCode').value;
+      const expr = document.getElementById('qsExpr').value.trim();
+      outEl.textContent = 'Estimating resources...';
+      try {
+        const compiler = await ensureCompiler();
+        const t0 = performance.now();
+        const program = { sources: [['main.qs', code]], languageFeatures: [] };
+        const raw = await compiler.getEstimates(program, expr, '[{}]');
+        const dt = (performance.now() - t0).toFixed(1);
+        outEl.textContent = `Azure Quantum Resource Estimate (${dt} ms):\n${typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2)}`;
+        status.textContent = `Resource estimate completed in ${dt} ms.`;
+      } catch (err) {
+        status.textContent = 'Resource estimation error.';
+        outEl.textContent = `Error: ${err && err.message ? err.message : String(err)}`;
+      }
+    };
   </script>
 </body>
 </html>
