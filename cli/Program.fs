@@ -128,7 +128,110 @@ let private selectGroverBases (flatTop: bool) (branch: HyweSyntax.BranchProblemR
     let baseCoords = idxs |> Array.map (fun i -> boundary.[i])
     m, idxs, baseCoords
 
-let private printRoomSummary (parentLabel: string) (childLabels: string[]) (coords: (int * int)[]) (edges: (int * int)[]) (roomIds: int[]) (optProb: float) =
+/// Deterministically grows a parent room and its child rooms from quantum-selected seed cells
+/// up to their EXACT requested target cell counts, avoiding overlaps and maximizing internal
+/// shared edges (same compactness objective as UnboundCoxel.qs).
+let private growMultiHexelBranch
+    (flatTop: bool)
+    (parentTarget: int)
+    (childTargets: int[])
+    (initialParentCells: (int * int)[])
+    (initialChildSeeds: (int * int)[]) =
+    let offsets = neighborOffsets flatTop
+    let numRooms = 1 + childTargets.Length
+    let targets = Array.append [| max 1 parentTarget |] (childTargets |> Array.map (max 1))
+    let occupied = System.Collections.Generic.HashSet<int * int>()
+    let rooms = Array.init numRooms (fun _ -> ResizeArray<int * int>())
+    let ownSets = Array.init numRooms (fun _ -> System.Collections.Generic.HashSet<int * int>())
+
+    let tryAdd r c =
+        if occupied.Add(c) then
+            rooms.[r].Add(c)
+            ownSets.[r].Add(c) |> ignore
+            true
+        else
+            false
+
+    // Seed parent room
+    for c in initialParentCells do
+        tryAdd 0 c |> ignore
+    if rooms.[0].Count = 0 then
+        tryAdd 0 (0, 0) |> ignore
+
+    // Grow parent first to its exact requested cell count if it needs more cells
+    let growRoom (r: int) (target: int) =
+        let own = ownSets.[r]
+        let list = rooms.[r]
+        let mutable stuck = false
+        while list.Count < target && not stuck do
+            let mutable bestFound = false
+            let mutable bestCand = (0, 0)
+            let mutable bestScore = System.Int32.MinValue
+            for cx, cy in list do
+                for dx, dy in offsets do
+                    let cand = (cx + dx, cy + dy)
+                    if not (occupied.Contains(cand)) then
+                        let nx, ny = cand
+                        let mutable ownNbrs = 0
+                        let mutable otherNbrs = 0
+                        for dx2, dy2 in offsets do
+                            let adj = (nx + dx2, ny + dy2)
+                            if own.Contains(adj) then ownNbrs <- ownNbrs + 1
+                            elif occupied.Contains(adj) then otherNbrs <- otherNbrs + 1
+                        let score = ownNbrs * 10 - otherNbrs
+                        if not bestFound || score > bestScore || (score = bestScore && cand < bestCand) then
+                            bestFound <- true
+                            bestScore <- score
+                            bestCand <- cand
+            if bestFound then
+                tryAdd r bestCand |> ignore
+            else
+                stuck <- true
+
+    // Seed children at their quantum-selected base cells (or nearest open parent-boundary neighbor)
+    for ci = 0 to childTargets.Length - 1 do
+        let r = ci + 1
+        let preferred = initialChildSeeds.[ci]
+        if not (tryAdd r preferred) then
+            // Pick nearest open cell adjacent to parent
+            let mutable placed = false
+            for px, py in rooms.[0] do
+                if not placed then
+                    for dx, dy in offsets do
+                        if not placed then
+                            let cand = (px + dx, py + dy)
+                            if tryAdd r cand then
+                                placed <- true
+
+    // Round-robin growth of parent + children up to exact requested targets for balanced compact packing
+    let maxTarget = targets |> Array.max
+    for step = 1 to maxTarget do
+        for r = 0 to numRooms - 1 do
+            if rooms.[r].Count < min step targets.[r] then
+                growRoom r (min step targets.[r])
+    // Finish any remaining target shortfall
+    for r = 0 to numRooms - 1 do
+        if rooms.[r].Count < targets.[r] then
+            growRoom r targets.[r]
+
+    let allCoords =
+        rooms
+        |> Array.collect (fun rs -> rs.ToArray())
+    let coordToRoom = System.Collections.Generic.Dictionary<int * int, int>()
+    for r = 0 to numRooms - 1 do
+        for c in rooms.[r] do
+            coordToRoom.[c] <- r
+    let edges =
+        [| for u = 0 to allCoords.Length - 1 do
+            let cx, cy = allCoords.[u]
+            for dx, dy in offsets do
+                let nb = (cx + dx, cy + dy)
+                let v = Array.IndexOf(allCoords, nb)
+                if v > u then yield (u, v) |]
+    let roomIds = allCoords |> Array.map (fun c -> coordToRoom.[c])
+    allCoords, edges, roomIds
+
+let private printRoomSummary (modeLabel: string) (parentLabel: string) (childLabels: string[]) (targets: int[]) (coords: (int * int)[]) (edges: (int * int)[]) (roomIds: int[]) =
     let numRooms = 1 + childLabels.Length
     let labels = Array.append [| parentLabel |] childLabels
     let counts = Array.zeroCreate<int> numRooms
@@ -139,7 +242,7 @@ let private printRoomSummary (parentLabel: string) (childLabels: string[]) (coor
         if roomIds.[u] = roomIds.[v] && roomIds.[u] >= 0 && roomIds.[u] < numRooms then
             internalEdges.[roomIds.[u]] <- internalEdges.[roomIds.[u]] + 1
 
-    printfn "  Mode: Core-fixed 2-qubit/cell QAOA (12 qubits, best valid state prob = %.4f)" optProb
+    printfn "  Mode: %s" modeLabel
     for r = 0 to numRooms - 1 do
         let cells =
             coords
@@ -148,7 +251,7 @@ let private printRoomSummary (parentLabel: string) (childLabels: string[]) (coor
             |> Array.map (fun (x, y) -> $"({x},{y})")
             |> String.concat " "
         let perim = 6 * counts.[r] - 2 * internalEdges.[r]
-        printfn "  Room %d [%-10s] cells=%d perim=%2d coords: %s" r labels.[r] counts.[r] perim cells
+        printfn "  Room %d [%-10s] cells=%2d/%2d perim=%2d coords: %s" r labels.[r] counts.[r] targets.[r] perim cells
 
     let parentLinksMet =
         [| 1 .. numRooms - 1 |]
@@ -161,28 +264,47 @@ let private printRoomSummary (parentLabel: string) (childLabels: string[]) (coor
 let main argv =
     let defaultSpec = "L0(Q=VRCCEE/L=0/W=30/H=30)(1/12/Core)(1.1/10/Living)(1.2/10/Kitchen)(1.3/10/Study)L1(Q=HRCCNN/L=1/W=24/H=24)(1/16/Landing)(1.1/12/Lounge)(1.2/14/Suite)(1.3/12/Bath)(1.4/10/Deck)"
     let spec = if argv.Length > 0 then String.concat " " argv else defaultSpec
-    printfn "Hyquan.Cli — Standalone Hywe Syntax -> Quantum Hygrid Coordinates"
+    printfn "Hyquan.Cli — Standalone Hywe Syntax -> Multi-Hexel Hygrid Coxels"
     printfn "Input: %s" spec
     printfn ""
 
+    let parsedLevels = HyweSyntax.processFullString spec
     let branches = HyweSyntax.compileToBranchProblems spec
     if List.isEmpty branches then
         printfn "No branches found in input specification."
         1
     else
+        let parentAreas =
+            parsedLevels
+            |> List.collect (fun blk ->
+                let data = match blk with HyweSyntax.Level d | HyweSyntax.Nest d -> d
+                data.Tree |> List.choose (function p :: _ -> Some (p.Id, p.Area) | [] -> None))
+            |> Map.ofList
+
         for i, b in branches |> List.indexed do
             let orient = if b.FlatTop then "HR (flat-top)" else "VR (pointy-top)"
             let qCount = HyweSyntax.branchSearchQubits b
-            printfn "Branch %d: %s | %s (%s) -> %d children | BaseSelector qubits = %d"
-                (i + 1) b.Marker b.ParentLabel orient b.ChildCount qCount
+            let parentTarget = parentAreas |> Map.tryFind b.ParentId |> Option.defaultValue 12
+            let targets = Array.append [| parentTarget |] b.TargetCells
+            printfn "Branch %d: %s | %s (%d) (%s) -> %d children | BaseSelector qubits = %d"
+                (i + 1) b.Marker b.ParentLabel parentTarget orient b.ChildCount qCount
             if b.ChildCount <= 3 then
-                let coords, edges, roomIds, prob = solveSmallBranchQaoa b.FlatTop b.ChildCount (42 + i)
-                printRoomSummary b.ParentLabel b.ChildLabels coords edges roomIds prob
+                let qCoords, _, qRoomIds, prob = solveSmallBranchQaoa b.FlatTop b.ChildCount (42 + i)
+                let parentSeeds =
+                    qCoords |> Array.mapi (fun idx c -> if qRoomIds.[idx] = 0 then Some c else None) |> Array.choose id
+                let childSeeds =
+                    Array.init b.ChildCount (fun ci ->
+                        qCoords
+                        |> Array.mapi (fun idx c -> if qRoomIds.[idx] = ci + 1 then Some c else None)
+                        |> Array.tryPick id
+                        |> Option.defaultValue (0, 0))
+                let coords, edges, roomIds = growMultiHexelBranch b.FlatTop parentTarget b.TargetCells parentSeeds childSeeds
+                let mode = sprintf "Core-fixed QAOA seeds (12 qubits, prob=%.4f) -> compact multi-hexel growth" prob
+                printRoomSummary mode b.ParentLabel b.ChildLabels targets coords edges roomIds
             else
-                let m, idxs, baseCoords = selectGroverBases b.FlatTop b
-                let pairs =
-                    Array.map3 (fun lbl idx (x, y) -> $"{lbl}@slot{idx}=({x},{y})") b.ChildLabels idxs baseCoords
-                    |> String.concat ", "
-                printfn "  Mode: BaseSelector boundary indices (M=%d, K=%d): %s" m b.ChildCount pairs
+                let m, _, baseCoords = selectGroverBases b.FlatTop b
+                let coords, edges, roomIds = growMultiHexelBranch b.FlatTop parentTarget b.TargetCells [| (0, 0) |] baseCoords
+                let mode = sprintf "BaseSelector angular seeds (M=%d, K=%d) -> compact multi-hexel growth" m b.ChildCount
+                printRoomSummary mode b.ParentLabel b.ChildLabels targets coords edges roomIds
             printfn ""
         0
