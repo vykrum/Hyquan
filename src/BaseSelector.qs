@@ -265,6 +265,111 @@ namespace Hyquan.Quantum {
         return chosen;
     }
 
+    // --- O(w) Arithmetic Cyclic Distance Check (replaces remaining O(M^2) ApplyOnInt loops) ---
+
+    /// Computes diff = regA - regB (mod 2^w) into zero-initialized `diff` via O(w) ripple-borrow subtraction.
+    operation ApplyRippleSub(regA : Qubit[], regB : Qubit[], diff : Qubit[]) : Unit is Adj + Ctl {
+        let w = Length(regA);
+        use brw = Qubit[w + 1];
+        within {
+            for i in 0 .. w - 1 {
+                // brw[i+1] = MAJ(~regA[i], regB[i], brw[i])
+                within { X(regA[i]); } apply {
+                    CCNOT(regA[i], regB[i], brw[i + 1]);
+                    CCNOT(regA[i], brw[i], brw[i + 1]);
+                    CCNOT(regB[i], brw[i], brw[i + 1]);
+                }
+            }
+        } apply {
+            for i in 0 .. w - 1 {
+                CNOT(regA[i], diff[i]);
+                CNOT(regB[i], diff[i]);
+                CNOT(brw[i], diff[i]);
+            }
+        }
+    }
+
+    /// Flips `flag` if and only if cyclic perimeter distance min(|a-b|, M-|a-b|) >= `minGap`
+    /// using strictly O(w) gates and O(w) ancillas (zero enumerated ApplyOnInt loops).
+    operation ApplyCyclicGapCheckArithmetic(
+        regA : Qubit[],
+        regB : Qubit[],
+        boundarySize : Int,
+        minGap : Int,
+        flag : Qubit
+    ) : Unit is Adj + Ctl {
+        if minGap <= 1 {
+            ApplyRegistersDistinct(regA, regB, flag);
+        } else {
+            let w = Length(regA);
+            use lt = Qubit();
+            use diff = Qubit[w];
+            use tooClose = Qubit();
+            use wrapOk = Qubit();
+
+            within {
+                ApplyLessThanRegs(regA, regB, lt);
+                // Conditionally swap so regA >= regB, making diff = |a - b| >= 0.
+                for i in 0 .. w - 1 {
+                    Controlled SWAP([lt], (regA[i], regB[i]));
+                }
+                ApplyRippleSub(regA, regB, diff);
+                // Valid iff not (diff < minGap) AND (diff < boundarySize - minGap + 1).
+                ApplyLessThanConst(diff, minGap, tooClose);
+                ApplyLessThanConst(diff, boundarySize - minGap + 1, wrapOk);
+                X(tooClose);
+            } apply {
+                CCNOT(tooClose, wrapOk, flag);
+            }
+        }
+    }
+
+    /// Phase oracle using strictly O(w) arithmetic checks for bounds AND cyclic minGap separation.
+    operation ApplyFullArithmeticBaseOracle(
+        regs : Qubit[][],
+        boundarySize : Int,
+        minGap : Int
+    ) : Unit is Adj + Ctl {
+        let k = Length(regs);
+        let numPairs = (k * (k - 1)) / 2;
+        use inBoundsFlags = Qubit[k];
+        use pairFlags = Qubit[numPairs];
+        use phaseTarget = Qubit();
+
+        within {
+            for i in 0 .. k - 1 {
+                ApplyLessThanConst(regs[i], boundarySize, inBoundsFlags[i]);
+            }
+            for i in 0 .. k - 1 {
+                for j in i + 1 .. k - 1 {
+                    let p = i * k - (i * (i + 1)) / 2 + (j - i - 1);
+                    ApplyCyclicGapCheckArithmetic(regs[i], regs[j], boundarySize, minGap, pairFlags[p]);
+                }
+            }
+            X(phaseTarget);
+            H(phaseTarget);
+        } apply {
+            Controlled X(inBoundsFlags + pairFlags, phaseTarget);
+        }
+    }
+
+    /// Resource-estimation target: M = 12, K = 4, minGap = 2 (16 qubits, 1 iter) using strictly O(w)
+    /// arithmetic bounds + cyclic distance checks (no ApplyOnInt lookup tables).
+    operation EstimateBaseSelectorArithmeticGap16() : Int[] {
+        let totalQubits = 4 * 4; // 16 qubits
+        use allQubits = Qubit[totalQubits];
+        let regs = Chunks(4, allQubits);
+        ApplyToEachCA(H, allQubits);
+        ApplyFullArithmeticBaseOracle(regs, 12, 2);
+        ApplyBaseGroverDiffusion(allQubits);
+        mutable chosen = [];
+        for reg in regs {
+            let bits = MResetEachZ(reg);
+            chosen += [ResultArrayAsInt(bits)];
+        }
+        return chosen;
+    }
+
     // --- Adjacency-Graph-Aware Base Selector (e.g. 4-edge ring [(0,1),(1,2),(2,3),(0,3)]) ---
 
     /// Flips `flag` if and only if two base registers encode distinct indices within cyclic

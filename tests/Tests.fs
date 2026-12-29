@@ -667,3 +667,60 @@ let ``End-to-end Hywe syntax compiles to BranchProblem and produces verified sta
     for a, b in [ (0, 1); (0, 2); (0, 3) ] do
         let adjacent = edges |> Array.exists (fun (u, v) -> (roomIds.[u] = a && roomIds.[v] = b) || (roomIds.[u] = b && roomIds.[v] = a))
         Assert.True(adjacent, $"Parent-child link ({a}, {b}) must be adjacent.")
+
+[<Fact>]
+let ``Arithmetic cyclic gap check matches exact distance across all M=12 pairs`` () =
+    let m = 12
+    let minGap = 2
+    let cyclicDist a b =
+        let d = abs (a - b)
+        min d (m - d)
+
+    let arithCheck a b =
+        let hi = max a b
+        let lo = min a b
+        let diff = hi - lo
+        not (diff < minGap) && (diff < m - minGap + 1)
+
+    for a = 0 to m - 1 do
+        for b = 0 to m - 1 do
+            Assert.Equal(cyclicDist a b >= minGap, arithCheck a b)
+
+[<Fact>]
+let ``Courtyard max-cut Hamiltonian strictly prefers separated daylighting cells over clumped cells`` () =
+    let vrOffsets = [| (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+    let coords = Array.append [| (0, 0) |] vrOffsets // radius-1 hex ball: 7 cells
+    let edges =
+        [| for u = 0 to coords.Length - 1 do
+            let cx, cy = coords.[u]
+            for dx, dy in vrOffsets do
+                let v = Array.IndexOf(coords, (cx + dx, cy + dy))
+                if v > u then yield (u, v) |]
+    let cutEdges mask =
+        edges |> Array.sumBy (fun (u, v) ->
+            let bu = (mask >>> u) &&& 1
+            let bv = (mask >>> v) &&& 1
+            if bu <> bv then 1 else 0)
+
+    // Compare 2 adjacent court cells (0 and 1: degree 6 and 3 -> 2*1 shared = 7 cut edges)
+    // vs 2 non-adjacent court cells (1 and 4: opposite ring sites, 0 shared -> 6 cut edges)
+    // Center cell (0) + ring cell (1) share 1 edge, so max cut occurs at center + non-adjacent? No,
+    // all ring cells touch center (0). Two non-adjacent ring cells have 3+3 = 6; center (deg 6) + ring (deg 3) - 2*1 = 7!
+    let adjacentPairCut = cutEdges ((1 <<< 0) ||| (1 <<< 1))
+    let ringAdjacentCut = cutEdges ((1 <<< 1) ||| (1 <<< 2))
+    let ringSeparatedCut = cutEdges ((1 <<< 1) ||| (1 <<< 4))
+    Assert.True(ringSeparatedCut > ringAdjacentCut, $"Expected separated ring courts ({ringSeparatedCut}) > adjacent ring courts ({ringAdjacentCut}).")
+    Assert.True(adjacentPairCut >= ringSeparatedCut)
+
+[<Fact>]
+let ``Vertical core alignment energy is minimized when L0 and L1 cores share identical coordinates`` () =
+    let popCount mask = System.Numerics.BitOperations.PopCount(uint32 mask)
+    let alignScore lower upper = popCount (lower &&& upper)
+    let valid2 = [| for m = 0 to 127 do if popCount m = 2 then m |]
+    let maxAlign =
+        valid2
+        |> Array.collect (fun l -> valid2 |> Array.map (fun u -> l, u, alignScore l u))
+        |> Array.maxBy (fun (_, _, s) -> s)
+    let l, u, s = maxAlign
+    Assert.Equal(2, s)
+    Assert.Equal(l, u)

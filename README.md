@@ -9,6 +9,7 @@ Pure Q# exploration of quantum-native discrete spatial algorithms inspired by `H
 - **`src/MultiRoomPartition.qs`:** Binary-encoded simultaneous multi-room partitioning QAOA (2 qubits/cell for up to 4 rooms) with intra-room compactness and parent-child adjacency rewards (`SampleMultiRoomPartition7` at 14 qubits, ancilla-free core-fixed `SampleMultiRoomPartition7Optimized` at 12 qubits).
 - **`src/BranchSpec.qs`:** Syntax-independent hierarchical branch IR (`BranchProblem`, `BranchSolution`) and pure-integer qubit sizing (`CeilLog2`, `BranchSearchQubits`) dispatching to `BaseSelector.qs` via `SolveBranchGrover`.
 - **`src/LayoutOutput.qs`:** Pure Q# layout post-processing (`RoomSummary`, `SummarizeRooms`, `ComputeRoomAdjacency`, `CheckRequiredLinks`, `SampleMultiRoomLayoutSummary`) making `Hyquan` a standalone layout generator.
+- **`src/VerticalAndCourts.qs`:** Multi-level vertical core alignment (`L0 ↔ L1`, `SampleVerticalCoreAlignment7` at 14 qubits) and lightwell/courtyard max-cut placement (`SampleCourtyardPlacement19` at 19 qubits, Dicke + XY-mixer).
 - **`src/HexelWalk.qs`:** Single-hexel quantum walk and measurement prototype (Milestone 2).
 - **`src/SiblingClusters.qs`:** 2-sibling ring cluster QAOA with `within / apply` uncomputation, collision penalties, adjacency rewards, and `Axioms.qs` coordinate decoding (Milestones 3–4).
 - **`src/ConvexSiblingClusters.qs`:** 2-ring, 3-cell sibling cluster QAOA adding shape convexity rewards (compact triangles vs. elongated chains).
