@@ -50,7 +50,7 @@ Runs all **27** dependency-free F# tests covering parity rules, statevector QAOA
 
 ### A. Zero-Install Browser WASM (`docs/index.html` → **Live Q# (WASM)** tab)
 Open `https://vykrum.github.io/Hyquan/` (uses Microsoft's official `qsharp-lang@1.35.0` WASM compiler directly in your browser — zero Python, zero Node):
-- Run or estimate **`SampleBell()`** (verified: `450` phys q, `4 µs`, `rQOPS 4.50M`, `51.1 ms` in browser; `20` shots in `62.6 ms`: `13× [One, One]`, `7× [Zero, Zero]`), **`SampleReservedBaseSelectorSmall()`** (12q), **`SampleMultiRoomPartition7Compact()`** (12q, verified: `10` shots in `255.6 ms`, real core-fixed clustered states e.g. `[0,0,3,3,3,3,1]`, `[0,2,1,1,2,2,2]`, `[0,2,2,3,3,0,2]`), and **`SampleHexelChain5Pointy()`** (8q, verified: `12` shots in `40.1 ms`).
+- Run or estimate **`SampleBell()`** (verified: `450` phys q, `4 µs`, `rQOPS 4.50M`, `51.1 ms`; `20` shots in `62.6 ms`: `13× [One, One]`, `7× [Zero, Zero]`), **`SampleReservedBaseSelectorSmall()`** (verified: `31` pre/`79` post `d=13`, **`171.90k` phys q**, `3 ms`, `808` T, `202 CCZ`, `0 rot`, `rQOPS 15.19M`), **`SampleMultiRoomPartition7Compact()`** (verified: `18` pre/`49` post `d=13`, **`286.96k` phys q**, `8 ms`, `2.27k` T, `72 CCZ`, `132 rot`, `rQOPS 9.42M`; `10` shots in `255.6 ms` + `24` live shots driving `Layout Studio` in `528.4 ms`), and **`SampleHexelChain5Pointy()`** (verified: `8` pre/`25` post `d=9`, `341.01k` phys q, `104 µs`, `104` T, `8 rot`, `rQOPS 6.94M`; `12` shots in `40.1 ms`).
 - In the **Layout Studio** tab, toggle **`Use live Q# WASM (≤3 children)`** to drive child-seed angles from real `SampleMultiRoomPartition7Compact()` measurement shots.
 
 ### B. VS Code + Microsoft Quantum Development Kit (QDK)
