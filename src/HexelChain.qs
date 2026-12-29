@@ -125,4 +125,88 @@ namespace Hyquan.Quantum {
         let dirs = RunHexelChainGrover(8, 1);
         return DecodePointyChain(dirs);
     }
+
+    // --- 6-Cycle / Self-Avoiding Check (prevents minimal hexagon loop closures) ---
+
+    /// Flips `flag` if and only if consecutive step directions (dirA, dirB) form a specific
+    /// turn offset `turn` (+1 for 60° CCW or +5 for 60° CW mod 6).
+    operation ApplyTurnMatchCheck(
+        dirA : Qubit[],
+        dirB : Qubit[],
+        turn : Int,
+        flag : Qubit
+    ) : Unit is Adj + Ctl {
+        let combined = dirA + dirB;
+        for d in 0 .. 5 {
+            let nextD = (d + turn) % 6;
+            let packed = d + (nextD <<< 3);
+            ApplyOnInt(packed, X, combined, flag);
+        }
+    }
+
+    /// Flips `flag` if and only if a 6-step window does NOT trace a minimal regular hexagon loop
+    /// (forbids 5 consecutive +1 CCW turns OR 5 consecutive -1 CW turns mod 6 — 12 exact loops).
+    /// Note: elongated parallelogram 6-cycles (e.g. [0,0,1,3,3,4]) require a coordinate accumulator check.
+    operation ApplyNo6CycleCheck(dirWindow : Qubit[][], flag : Qubit) : Unit is Adj + Ctl {
+        use ccwFlags = Qubit[5];
+        use cwFlags = Qubit[5];
+        within {
+            for i in 0 .. 4 {
+                ApplyTurnMatchCheck(dirWindow[i], dirWindow[i + 1], 1, ccwFlags[i]);
+                ApplyTurnMatchCheck(dirWindow[i], dirWindow[i + 1], 5, cwFlags[i]);
+            }
+        } apply {
+            // Start valid (|1⟩), flip back if all 5 turns are +1 CCW OR all 5 turns are -1 CW.
+            X(flag);
+            Controlled X(ccwFlags, flag);
+            Controlled X(cwFlags, flag);
+        }
+    }
+
+    /// Phase oracle marking valid, non-backtracking, 6-cycle-free (locally self-avoiding) hexel chains.
+    operation ApplySelfAvoidingChainOracle(dirRegs : Qubit[][]) : Unit is Adj + Ctl {
+        let steps = Length(dirRegs);
+        let numAdjPairs = if steps > 1 { steps - 1 } else { 0 };
+        let num6Windows = if steps >= 6 { steps - 5 } else { 0 };
+        use validFlags = Qubit[steps];
+        use fwdFlags = Qubit[numAdjPairs];
+        use cycleFlags = Qubit[num6Windows];
+        use phaseTarget = Qubit();
+
+        within {
+            for i in 0 .. steps - 1 {
+                ApplyValidHexDirCheck(dirRegs[i], validFlags[i]);
+            }
+            for i in 0 .. numAdjPairs - 1 {
+                ApplyNoBacktrackCheck(dirRegs[i], dirRegs[i + 1], fwdFlags[i]);
+            }
+            for w in 0 .. num6Windows - 1 {
+                ApplyNo6CycleCheck(dirRegs[w .. w + 5], cycleFlags[w]);
+            }
+            X(phaseTarget);
+            H(phaseTarget);
+        } apply {
+            Controlled X(validFlags + fwdFlags + cycleFlags, phaseTarget);
+        }
+    }
+
+    /// Resource-estimation target: 7-hexel self-avoiding chain (6 steps * 3 qubits = 18 qubits, 1 iter)
+    /// forbidding both immediate backtracking and hexagonal 6-cycle closures.
+    operation EstimateSelfAvoidingChain7() : PointyCoord[] {
+        let numSteps = 6;
+        let totalQubits = 3 * numSteps; // 18 qubits
+        use allQubits = Qubit[totalQubits];
+        let dirRegs = Chunks(3, allQubits);
+
+        ApplyToEachCA(H, allQubits);
+        ApplySelfAvoidingChainOracle(dirRegs);
+        ApplyBaseGroverDiffusion(allQubits);
+
+        mutable dirs = [];
+        for reg in dirRegs {
+            let bits = MResetEachZ(reg);
+            dirs += [ResultArrayAsInt(bits)];
+        }
+        return DecodePointyChain(dirs);
+    }
 }

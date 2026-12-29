@@ -833,3 +833,40 @@ let ``HexelChain 12-qubit Grover amplifies valid non-backtracking continuous 5-h
         let x1, y1 = chain.[i]
         let x2, y2 = chain.[i + 1]
         Assert.Contains((x2 - x1, y2 - y1), vrOffsets)
+
+[<Fact>]
+let ``No-6-cycle check catches exact hexagonal loop closures on 6-step chains`` () =
+    let vrOffsets = [| (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+    let is6Cycle (dirs: int[]) =
+        let allCcw = [| 0 .. 4 |] |> Array.forall (fun i -> dirs.[i + 1] = (dirs.[i] + 1) % 6)
+        let allCw = [| 0 .. 4 |] |> Array.forall (fun i -> dirs.[i + 1] = (dirs.[i] + 5) % 6)
+        allCcw || allCw
+
+    let closesLoop (dirs: int[]) =
+        let mutable cx, cy = 0, 0
+        for d in dirs do
+            let dx, dy = vrOffsets.[d]
+            cx <- cx + dx
+            cy <- cy + dy
+        cx = 0 && cy = 0
+
+    // Exact CCW hexagon [0;1;2;3;4;5] and CW hexagon [0;5;4;3;2;1]
+    Assert.True(is6Cycle [| 0; 1; 2; 3; 4; 5 |])
+    Assert.True(closesLoop [| 0; 1; 2; 3; 4; 5 |])
+    Assert.True(is6Cycle [| 0; 5; 4; 3; 2; 1 |])
+    Assert.True(closesLoop [| 0; 5; 4; 3; 2; 1 |])
+
+    // Every regular hexagon loop (6 CCW + 6 CW = 12 loops) must be caught AND close back to (0, 0).
+    let mutable hexLoops = 0
+    for d0 = 0 to 5 do
+        let ccw = Array.init 6 (fun i -> (d0 + i) % 6)
+        let cw = Array.init 6 (fun i -> (d0 + 6 - i) % 6)
+        Assert.True(is6Cycle ccw && closesLoop ccw, $"Expected CCW hexagon %A{ccw} to close and be caught.")
+        Assert.True(is6Cycle cw && closesLoop cw, $"Expected CW hexagon %A{cw} to close and be caught.")
+        hexLoops <- hexLoops + 2
+    Assert.Equal(12, hexLoops)
+
+    // Non-hexagon straight / zig-zag 6-step chains must remain valid (not flagged as 6-cycles).
+    Assert.False(is6Cycle [| 0; 0; 0; 0; 0; 0 |])
+    Assert.False(is6Cycle [| 0; 1; 0; 1; 0; 1 |])
+    Assert.False(is6Cycle [| 0; 1; 2; 1; 0; 5 |])

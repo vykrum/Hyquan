@@ -60,6 +60,18 @@ let private isCoordAllowed (outerPoly: (int * int)[]) (islands: (int * int)[][])
     pointInPolygon coord outerPoly
     && (islands |> Array.forall (fun isl -> not (pointInPolygon coord isl)))
 
+let private parseCoordOpt (raw: string) : (int * int) option =
+    if String.IsNullOrWhiteSpace(raw) || raw.Trim() = "0" then
+        None
+    else
+        let parts = raw.Split([| ','; ' ' |], StringSplitOptions.RemoveEmptyEntries)
+        if parts.Length >= 2 then
+            match Double.TryParse(parts.[0].Trim()), Double.TryParse(parts.[1].Trim()) with
+            | (true, x), (true, y) -> Some (int (Math.Round(x)), int (Math.Round(y)))
+            | _ -> None
+        else
+            None
+
 /// Core-fixed 2-qubit/cell QAOA statevector simulation mirroring SampleMultiRoomPartition7Optimized()
 /// (12 logical qubits: 6 outer ring cells * 2 qubits, center cell 0 fixed as parent core = room 0).
 let private selectQaoaSectorAngles (flatTop: bool) (childCount: int) : float[] =
@@ -183,6 +195,9 @@ type LevelOutput = {
     Orientation: string
     OuterVertices: int
     IslandCount: int
+    InheritedFootprint: bool
+    ScaleFactor: float
+    AnchorCoord: int[]
     Metrics: LevelMetricsOutput
     Rooms: RoomOutput[]
     HexelChainSpine: int[][]
@@ -226,14 +241,96 @@ let private growRoomCells
 
 /// Solves a full nested Hywe level recursively using a SINGLE global occupancy ledger
 /// so every branch grows from the ACTUAL placed coordinates of its parent room.
-let private solveLevelRecursive (blk: HyweSyntax.LexelBlock) : LevelOutput =
+/// Supports E=/B= anchors, L0->L1/N# footprint inheritance, and X=/O= proportional site scaling.
+let private solveLevelRecursive (prevFootprint: HashSet<int * int> option) (blk: HyweSyntax.LexelBlock) : LevelOutput * HashSet<int * int> =
     let data = match blk with HyweSyntax.Level d | HyweSyntax.Nest d -> d
     let flatTop = HyweSyntax.isFlatTopSequence data.Attributes.Sequence
     let orient = if flatTop then "HR (flat-top)" else "VR (pointy-top)"
     let offsets = neighborOffsets flatTop
     let outerPoly = HyweSyntax.parsePolygon data.Attributes.OuterBoundary
     let islands = HyweSyntax.parseIslands data.Attributes.Islands
-    let allowed = isCoordAllowed outerPoly islands
+
+    let isNest = match blk with HyweSyntax.Nest _ -> true | HyweSyntax.Level _ -> false
+    let inheritFootprint =
+        match prevFootprint with
+        | Some fp when fp.Count > 0 && (outerPoly.Length < 3 || isNest) -> true
+        | _ -> false
+
+    let allowed (coord: int * int) =
+        let polyOk = isCoordAllowed outerPoly islands coord
+        if not polyOk then false
+        elif inheritFootprint then prevFootprint.Value.Contains(coord)
+        else true
+
+    // --- #4: Site scaling (X= explicit scale + O=/footprint capacity fit) ---
+    let rawSum =
+        data.Tree
+        |> List.collect id
+        |> List.distinctBy (fun n -> n.Id)
+        |> List.sumBy (fun n -> max 1 n.Area)
+
+    let xScale = if data.Attributes.Scale > 0.0 then data.Attributes.Scale else 1.0
+    let capacityOpt =
+        if inheritFootprint then
+            Some prevFootprint.Value.Count
+        elif outerPoly.Length >= 3 then
+            let xs = outerPoly |> Array.map fst
+            let ys = outerPoly |> Array.map snd
+            let minX, maxX = Array.min xs, Array.max xs
+            let minY, maxY = Array.min ys, Array.max ys
+            // Count actual valid parity hexels inside O= and outside I=
+            let mutable cap = 0
+            for y = minY to maxY do
+                for x = minX to maxX do
+                    let parityOk =
+                        if flatTop then
+                            let xm = ((x % 4) + 4) % 4
+                            let ym = ((y % 2) + 2) % 2
+                            (xm = 0 && ym = 0) || (xm = 2 && ym = 1)
+                        else
+                            let ym = ((y % 4) + 4) % 4
+                            let xm = ((x % 2) + 2) % 2
+                            (ym = 0 && xm = 0) || (ym = 2 && xm = 1)
+                    if parityOk && allowed (x, y) then
+                        cap <- cap + 1
+            if cap > 0 then Some cap else None
+        else
+            None
+
+    let scaledSum = float rawSum * xScale
+    let autoFitFactor =
+        match capacityOpt with
+        | Some cap when scaledSum > float cap && scaledSum > 0.0 -> float cap / scaledSum
+        | _ -> 1.0
+    let effectiveScale = xScale * autoFitFactor
+    let scaleArea (raw: int) = max 1 (int (Math.Round(float (max 1 raw) * effectiveScale)))
+
+    // --- #2: Anchor selection from B= or E= ---
+    let preferredAnchor =
+        parseCoordOpt data.Attributes.Base
+        |> Option.orElseWith (fun () -> parseCoordOpt data.Attributes.Entry)
+        |> Option.defaultValue (0, 0)
+
+    let snapToAllowed (target: int * int) =
+        if allowed target then
+            target
+        elif inheritFootprint then
+            let tx, ty = target
+            prevFootprint.Value
+            |> Seq.filter allowed
+            |> Seq.sortBy (fun (x, y) -> (x - tx) * (x - tx) + (y - ty) * (y - ty))
+            |> Seq.tryHead
+            |> Option.defaultValue target
+        else
+            let ball, _ = buildHexBall flatTop 6
+            let tx, ty = target
+            ball
+            |> Array.map (fun (dx, dy) -> (tx + dx, ty + dy))
+            |> Array.tryFind allowed
+            |> Option.orElseWith (fun () -> ball |> Array.tryFind allowed)
+            |> Option.defaultValue target
+
+    let rootAnchor = snapToAllowed preferredAnchor
 
     let occupied = HashSet<int * int>()
     let roomOrder = ResizeArray<string>()
@@ -249,7 +346,7 @@ let private solveLevelRecursive (blk: HyweSyntax.LexelBlock) : LevelOutput =
             roomCells.[id] <- ResizeArray<int * int>()
             roomOwn.[id] <- HashSet<int * int>()
             roomLabels.[id] <- label
-            roomTargets.[id] <- max 1 target
+            roomTargets.[id] <- scaleArea target
 
     let addCell (id: string) (coord: int * int) =
         if allowed coord && occupied.Add(coord) then
@@ -269,7 +366,7 @@ let private solveLevelRecursive (blk: HyweSyntax.LexelBlock) : LevelOutput =
                     candidates.Add(nb)
         candidates.ToArray()
 
-    // Register all nodes & ensure root starts cleanly inside O=/I=
+    // Register all nodes & ensure root starts cleanly inside O=/I=/inherited footprint
     for group in data.Tree do
         for n in group do
             ensureRoom n.Id n.Label n.Area
@@ -278,13 +375,8 @@ let private solveLevelRecursive (blk: HyweSyntax.LexelBlock) : LevelOutput =
     match data.Tree |> List.tryPick (function p :: _ -> Some p | [] -> None) with
     | None -> ()
     | Some root ->
-        let start =
-            if allowed (0, 0) then (0, 0)
-            else
-                let ball, _ = buildHexBall flatTop 6
-                ball |> Array.tryFind allowed |> Option.defaultValue (0, 0)
-        addCell root.Id start |> ignore
-        growRoomCells offsets allowed occupied roomCells.[root.Id] roomOwn.[root.Id] (max 1 root.Area)
+        addCell root.Id rootAnchor |> ignore
+        growRoomCells offsets allowed occupied roomCells.[root.Id] roomOwn.[root.Id] roomTargets.[root.Id]
 
     // Process branches in tree order (parent is already placed in the global ledger!)
     for group in data.Tree do
@@ -338,11 +430,11 @@ let private solveLevelRecursive (blk: HyweSyntax.LexelBlock) : LevelOutput =
                                     usedSeed.Add(cand) |> ignore
                                     placed <- true
 
-            // Grow sibling children round-robin up to their exact target sizes inside global ledger
-            let maxChildTarget = childArr |> Array.map (fun c -> max 1 c.Area) |> Array.max
+            // Grow sibling children round-robin up to their exact scaled target sizes inside global ledger
+            let maxChildTarget = childArr |> Array.map (fun c -> roomTargets.[c.Id]) |> Array.max
             for step = 1 to maxChildTarget do
                 for c in childArr do
-                    let t = min step (max 1 c.Area)
+                    let t = min step roomTargets.[c.Id]
                     if roomCells.[c.Id].Count > 0 && roomCells.[c.Id].Count < t then
                         growRoomCells offsets allowed occupied roomCells.[c.Id] roomOwn.[c.Id] t
 
@@ -478,17 +570,21 @@ let private solveLevelRecursive (blk: HyweSyntax.LexelBlock) : LevelOutput =
         Overlaps = overlaps
     }
 
-    {
+    let out = {
         Marker = data.Marker
         Sequence = data.Attributes.Sequence
         Orientation = orient
         OuterVertices = outerPoly.Length
         IslandCount = islands.Length
+        InheritedFootprint = inheritFootprint
+        ScaleFactor = Math.Round(effectiveScale, 3)
+        AnchorCoord = [| fst rootAnchor; snd rootAnchor |]
         Metrics = metricsOut
         Rooms = roomsOut
         HexelChainSpine = chainCoords.ToArray() |> Array.map (fun (x, y) -> [| x; y |])
         HexelChainDirs = chainDirs.ToArray()
     }
+    out, HashSet<int * int>(occupied)
 
 [<EntryPoint>]
 let main argv =
@@ -502,7 +598,13 @@ let main argv =
         eprintfn "No levels found in input specification."
         1
     else
-        let outputs = levels |> List.map solveLevelRecursive |> List.toArray
+        let mutable prevFp : HashSet<int * int> option = None
+        let outList = ResizeArray<LevelOutput>()
+        for blk in levels do
+            let out, fp = solveLevelRecursive prevFp blk
+            outList.Add(out)
+            prevFp <- Some fp
+        let outputs = outList.ToArray()
         if emitJson then
             let opts = JsonSerializerOptions(WriteIndented = true)
             printfn "%s" (JsonSerializer.Serialize(outputs, opts))
@@ -512,7 +614,9 @@ let main argv =
             printfn ""
             for lvl in outputs do
                 let m = lvl.Metrics
-                printfn "=== %s | %s (%s) | O=%dv I=%d ===" lvl.Marker lvl.Sequence lvl.Orientation lvl.OuterVertices lvl.IslandCount
+                printfn "=== %s | %s (%s) | O=%dv I=%d | inherit=%b | scale=%.3f | anchor=(%d,%d) ==="
+                    lvl.Marker lvl.Sequence lvl.Orientation lvl.OuterVertices lvl.IslandCount
+                    lvl.InheritedFootprint lvl.ScaleFactor lvl.AnchorCoord.[0] lvl.AnchorCoord.[1]
                 printfn "Metrics: created=%d/%d hexels=%d/%d perim=%d CI=%.4f exposed=%d/%d (%.1f%%) parentLinks=%d/%d stepDepth(mean=%.2f max=%d) overlaps=%d"
                     m.CreatedRooms m.TotalRooms m.TotalHexels m.TotalTargetHexels m.TotalPerimeterEdges
                     m.CompactnessIndex m.ExposedRooms m.TotalRooms m.ExposedPct
