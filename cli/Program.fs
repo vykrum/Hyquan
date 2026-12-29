@@ -74,7 +74,8 @@ let private parseCoordOpt (raw: string) : (int * int) option =
 
 /// Core-fixed 2-qubit/cell QAOA statevector simulation mirroring SampleMultiRoomPartition7Optimized()
 /// (12 logical qubits: 6 outer ring cells * 2 qubits, center cell 0 fixed as parent core = room 0).
-let private selectQaoaSectorAngles (flatTop: bool) (childCount: int) : float[] =
+/// Returns the top `topN` highest-probability distinct valid states as (probability, preferredAngles[]).
+let private selectTopQaoaSectorAngles (flatTop: bool) (childCount: int) (topN: int) : (float * float[])[] =
     let _, edges = buildHexBall flatTop 1 // 7 cells: 0 is core, 1..6 is outer ring
     let outerCount = 6
     let numQubits = 2 * outerCount // 12 qubits -> 4,096 states
@@ -128,32 +129,36 @@ let private selectQaoaSectorAngles (flatTop: bool) (childCount: int) : float[] =
             else seen.[r] <- true
         ok && (seen |> Array.forall id)
 
-    let mutable bestState = 0
-    let mutable bestProb = -1.0
-    for m = 0 to nStates - 1 do
-        if isValidComplete m then
-            let p = state.[m].Real * state.[m].Real + state.[m].Imaginary * state.[m].Imaginary
-            if p > bestProb then
-                bestProb <- p
-                bestState <- m
+    let anglesOf (m: int) =
+        Array.init childCount (fun ci ->
+            let targetRoom = ci + 1
+            let matching =
+                [| 0 .. outerCount - 1 |]
+                |> Array.choose (fun i ->
+                    if roomOf m i = targetRoom then
+                        let x, y = ringCoords.[i + 1]
+                        Some (float x, float y)
+                    else
+                        None)
+            if matching.Length = 0 then
+                (float ci * 2.0 * Math.PI) / float (max 1 childCount) - Math.PI
+            else
+                let mx = matching |> Array.averageBy fst
+                let my = matching |> Array.averageBy snd
+                Math.Atan2(my, mx))
 
-    // Extract preferred angular direction for each child room 1..childCount
-    Array.init childCount (fun ci ->
-        let targetRoom = ci + 1
-        let matching =
-            [| 0 .. outerCount - 1 |]
-            |> Array.choose (fun i ->
-                if roomOf bestState i = targetRoom then
-                    let x, y = ringCoords.[i + 1]
-                    Some (float x, float y)
-                else
-                    None)
-        if matching.Length = 0 then
-            (float ci * 2.0 * Math.PI) / float (max 1 childCount) - Math.PI
-        else
-            let mx = matching |> Array.averageBy fst
-            let my = matching |> Array.averageBy snd
-            Math.Atan2(my, mx))
+    let ranked =
+        [| for m = 0 to nStates - 1 do
+            if isValidComplete m then
+                let p = state.[m].Real * state.[m].Real + state.[m].Imaginary * state.[m].Imaginary
+                yield p, anglesOf m |]
+        |> Array.sortByDescending fst
+        |> Array.distinctBy (fun (_, angs) -> angs |> Array.map (fun a -> Math.Round(a, 2)))
+    let takeCount = max 1 (min topN ranked.Length)
+    if ranked.Length = 0 then
+        [| 1.0, Array.init childCount (fun ci -> (float ci * 2.0 * Math.PI) / float (max 1 childCount) - Math.PI) |]
+    else
+        ranked |> Array.take takeCount
 
 /// Angular distance on [-pi, pi].
 let private angleDiff a b =
@@ -241,8 +246,9 @@ let private growRoomCells
 
 /// Solves a full nested Hywe level recursively using a SINGLE global occupancy ledger
 /// so every branch grows from the ACTUAL placed coordinates of its parent room.
-/// Supports E=/B= anchors, L0->L1/N# footprint inheritance, and X=/O= proportional site scaling.
-let private solveLevelRecursive (prevFootprint: HashSet<int * int> option) (blk: HyweSyntax.LexelBlock) : LevelOutput * HashSet<int * int> =
+/// Supports E=/B= anchors, L0->L1/N# footprint inheritance, X=/O= proportional site scaling,
+/// and `variantIdx` for sampling distinct top-N quantum superposition alternatives (e.g. --top 24).
+let private solveLevelRecursive (prevFootprint: HashSet<int * int> option) (variantIdx: int) (blk: HyweSyntax.LexelBlock) : LevelOutput * HashSet<int * int> =
     let data = match blk with HyweSyntax.Level d | HyweSyntax.Nest d -> d
     let flatTop = HyweSyntax.isFlatTopSequence data.Attributes.Sequence
     let orient = if flatTop then "HR (flat-top)" else "VR (pointy-top)"
@@ -404,8 +410,9 @@ let private solveLevelRecursive (prevFootprint: HashSet<int * int> option) (blk:
 
             let usedSeed = HashSet<int * int>()
             if childArr.Length <= 3 && openFrontier.Length >= childArr.Length then
-                // Use core-fixed QAOA preferred angles to pick well-separated open frontier cells
-                let prefAngles = selectQaoaSectorAngles flatTop childArr.Length
+                // Use core-fixed QAOA superposition rank `variantIdx` to sample distinct alternatives
+                let topAngles = selectTopQaoaSectorAngles flatTop childArr.Length (max 1 (variantIdx + 1))
+                let _, prefAngles = topAngles.[variantIdx % topAngles.Length]
                 for ci = 0 to childArr.Length - 1 do
                     let targetAngle = prefAngles.[ci]
                     let pick =
@@ -416,12 +423,13 @@ let private solveLevelRecursive (prevFootprint: HashSet<int * int> option) (blk:
                     if addCell childArr.[ci].Id pick then
                         usedSeed.Add(pick) |> ignore
             else
-                // Angular sector selection (BaseSelector pattern) around actual placed parent
+                // Angular sector selection rotated by `variantIdx` (BaseSelector pattern)
                 let m = openFrontier.Length
                 for ci = 0 to childArr.Length - 1 do
                     let cId = childArr.[ci].Id
                     if m > 0 then
-                        let startIdx = (ci * m) / childArr.Length
+                        let rot = variantIdx % m
+                        let startIdx = (rot + (ci * m) / childArr.Length) % m
                         let mutable placed = false
                         for off = 0 to m - 1 do
                             if not placed then
@@ -669,6 +677,7 @@ let main argv =
     let defaultSpec = "L0(Q=VRCCEE/L=0/W=30/H=30/O=-16,-16,16,-16,16,16,-16,16/I=1,-1,3,-1,3,1,1,1)(1/12/Foyer)(1.1/12/Living)(1.1.1/14/Dining)(1.1.1.1/12/Kitchen)(1.1.1.2/10/Bed-1)(1.1.1.3/10/Bed-2)(1.2/10/Study)"
     let emitJson = argv |> Array.exists (fun a -> a = "--json")
     let mutable svgPath : string option = None
+    let mutable topN = 1
     let filtered = ResizeArray<string>()
     let mutable i = 0
     while i < argv.Length do
@@ -676,6 +685,11 @@ let main argv =
             i <- i + 1
         elif argv.[i] = "--svg" && i + 1 < argv.Length then
             svgPath <- Some argv.[i + 1]
+            i <- i + 2
+        elif argv.[i] = "--top" && i + 1 < argv.Length then
+            match Int32.TryParse(argv.[i + 1]) with
+            | true, n when n >= 1 -> topN <- n
+            | _ -> ()
             i <- i + 2
         else
             filtered.Add(argv.[i])
@@ -688,40 +702,78 @@ let main argv =
         eprintfn "No levels found in input specification."
         1
     else
-        let mutable prevFp : HashSet<int * int> option = None
-        let outList = ResizeArray<LevelOutput>()
-        let polyList = ResizeArray<(int * int)[] * (int * int)[][]>()
-        for blk in levels do
-            let data = match blk with HyweSyntax.Level d | HyweSyntax.Nest d -> d
-            polyList.Add((HyweSyntax.parsePolygon data.Attributes.OuterBoundary, HyweSyntax.parseIslands data.Attributes.Islands))
-            let out, fp = solveLevelRecursive prevFp blk
-            outList.Add(out)
-            prevFp <- Some fp
-        let outputs = outList.ToArray()
-        svgPath |> Option.iter (fun p -> writeSvg p outputs (polyList.ToArray()))
-        if emitJson then
-            let opts = JsonSerializerOptions(WriteIndented = true)
-            printfn "%s" (JsonSerializer.Serialize(outputs, opts))
-        else
-            printfn "Hyquan.Cli — Recursive Global-Ledger Hygrid Generator"
-            printfn "Input: %s" spec
-            svgPath |> Option.iter (fun p -> printfn "SVG written: %s" p)
-            printfn ""
-            for lvl in outputs do
-                let m = lvl.Metrics
-                printfn "=== %s | %s (%s) | O=%dv I=%d | inherit=%b | scale=%.3f | anchor=(%d,%d) ==="
-                    lvl.Marker lvl.Sequence lvl.Orientation lvl.OuterVertices lvl.IslandCount
-                    lvl.InheritedFootprint lvl.ScaleFactor lvl.AnchorCoord.[0] lvl.AnchorCoord.[1]
-                printfn "Metrics: created=%d/%d hexels=%d/%d perim=%d CI=%.4f exposed=%d/%d (%.1f%%) parentLinks=%d/%d stepDepth(mean=%.2f max=%d) overlaps=%d"
-                    m.CreatedRooms m.TotalRooms m.TotalHexels m.TotalTargetHexels m.TotalPerimeterEdges
-                    m.CompactnessIndex m.ExposedRooms m.TotalRooms m.ExposedPct
-                    m.ParentLinksMet m.ParentLinksTotal m.MeanStepDepth m.MaxStepDepth m.Overlaps
-                for r in lvl.Rooms do
-                    let coordStr = r.Coords |> Array.map (fun c -> $"({c.[0]},{c.[1]})") |> String.concat " "
-                    printfn "  [%-10s] %-10s %2d/%2d perim=%2d exp=%-5b depth=%2d coords: %s"
-                        r.Id r.Label r.CellCount r.TargetCells r.PerimeterEdges r.Exposed r.StepDepth coordStr
-                let spineStr = lvl.HexelChainSpine |> Array.map (fun c -> $"({c.[0]},{c.[1]})") |> String.concat " -> "
-                let dirStr = lvl.HexelChainDirs |> Array.map string |> String.concat ","
-                printfn "  HexelChain spine (dirs=[%s]): %s" dirStr spineStr
+        let runVariant vIdx =
+            let mutable prevFp : HashSet<int * int> option = None
+            let outList = ResizeArray<LevelOutput>()
+            let polyList = ResizeArray<(int * int)[] * (int * int)[][]>()
+            for blk in levels do
+                let data = match blk with HyweSyntax.Level d | HyweSyntax.Nest d -> d
+                polyList.Add((HyweSyntax.parsePolygon data.Attributes.OuterBoundary, HyweSyntax.parseIslands data.Attributes.Islands))
+                let out, fp = solveLevelRecursive prevFp vIdx blk
+                outList.Add(out)
+                prevFp <- Some fp
+            outList.ToArray(), polyList.ToArray()
+
+        if topN > 1 then
+            let variants =
+                [| for v = 0 to topN - 1 do
+                    let outs, _ = runVariant v
+                    let score =
+                        outs
+                        |> Array.sumBy (fun o ->
+                            let m = o.Metrics
+                            float m.ParentLinksMet * 100.0 + float m.CreatedRooms * 50.0 + m.CompactnessIndex * 100.0 + m.ExposedPct * 0.5)
+                    yield v, score, outs |]
+                |> Array.sortByDescending (fun (_, s, _) -> s)
+            if emitJson then
+                let opts = JsonSerializerOptions(WriteIndented = true)
+                let payload = variants |> Array.map (fun (v, s, outs) -> {| Variant = v; RankScore = Math.Round(s, 3); Levels = outs |})
+                printfn "%s" (JsonSerializer.Serialize(payload, opts))
+            else
+                printfn "Hyquan.Cli — Top %d Quantum Superposition Variants (no 24-Sqn sweep needed)" topN
+                printfn "Input: %s" spec
                 printfn ""
-        0
+                printfn "%-4s | %-6s | %-7s | %-7s | %-6s | %-6s | %-7s | %s"
+                    "Var" "Rooms" "Hexels" "Links" "CI" "Exp%" "Depth" "Overlaps"
+                printfn "%s" (String.replicate 74 "-")
+                for v, _, outs in variants do
+                    let m = outs.[0].Metrics
+                    printfn "#%-3d | %2d/%-2d  | %3d/%-3d | %2d/%-2d   | %.4f | %5.1f%% | %.2f/%-2d | %d"
+                        (v + 1) m.CreatedRooms m.TotalRooms m.TotalHexels m.TotalTargetHexels
+                        m.ParentLinksMet m.ParentLinksTotal m.CompactnessIndex m.ExposedPct m.MeanStepDepth m.MaxStepDepth m.Overlaps
+                // Write SVG for the top-ranked variant if requested
+                svgPath |> Option.iter (fun p ->
+                    let bestV, _, _ = variants.[0]
+                    let bestOuts, bestPolys = runVariant bestV
+                    writeSvg p bestOuts bestPolys
+                    printfn "SVG (best variant #%d) written: %s" (bestV + 1) p)
+            0
+        else
+            let outputs, polys = runVariant 0
+            svgPath |> Option.iter (fun p -> writeSvg p outputs polys)
+            if emitJson then
+                let opts = JsonSerializerOptions(WriteIndented = true)
+                printfn "%s" (JsonSerializer.Serialize(outputs, opts))
+            else
+                printfn "Hyquan.Cli — Recursive Global-Ledger Hygrid Generator"
+                printfn "Input: %s" spec
+                svgPath |> Option.iter (fun p -> printfn "SVG written: %s" p)
+                printfn ""
+                for lvl in outputs do
+                    let m = lvl.Metrics
+                    printfn "=== %s | %s (%s) | O=%dv I=%d | inherit=%b | scale=%.3f | anchor=(%d,%d) ==="
+                        lvl.Marker lvl.Sequence lvl.Orientation lvl.OuterVertices lvl.IslandCount
+                        lvl.InheritedFootprint lvl.ScaleFactor lvl.AnchorCoord.[0] lvl.AnchorCoord.[1]
+                    printfn "Metrics: created=%d/%d hexels=%d/%d perim=%d CI=%.4f exposed=%d/%d (%.1f%%) parentLinks=%d/%d stepDepth(mean=%.2f max=%d) overlaps=%d"
+                        m.CreatedRooms m.TotalRooms m.TotalHexels m.TotalTargetHexels m.TotalPerimeterEdges
+                        m.CompactnessIndex m.ExposedRooms m.TotalRooms m.ExposedPct
+                        m.ParentLinksMet m.ParentLinksTotal m.MeanStepDepth m.MaxStepDepth m.Overlaps
+                    for r in lvl.Rooms do
+                        let coordStr = r.Coords |> Array.map (fun c -> $"({c.[0]},{c.[1]})") |> String.concat " "
+                        printfn "  [%-10s] %-10s %2d/%2d perim=%2d exp=%-5b depth=%2d coords: %s"
+                            r.Id r.Label r.CellCount r.TargetCells r.PerimeterEdges r.Exposed r.StepDepth coordStr
+                    let spineStr = lvl.HexelChainSpine |> Array.map (fun c -> $"({c.[0]},{c.[1]})") |> String.concat " -> "
+                    let dirStr = lvl.HexelChainDirs |> Array.map string |> String.concat ","
+                    printfn "  HexelChain spine (dirs=[%s]): %s" dirStr spineStr
+                    printfn ""
+            0

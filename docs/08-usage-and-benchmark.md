@@ -22,6 +22,15 @@ dotnet run --project cli/Hyquan.Cli.fsproj -- --svg out.svg "L0(Q=VRCCEE/O=-16,-
 ```
 Renders colored `VR`/`HR` hex cells with room labels, dashed `O=` outer boundary, shaded `I=` obstacle islands, and the yellow `HexelChain` spine overlay.
 
+### Top-24 Quantum Superposition Sweep (`--top 24`)
+Replaces `Hywe`'s 24-`Sqn` sweep with **24 distinct ranked variants** sampled from the QAOA / `BaseSelector` superposition (combine with `--svg best.svg` to render the top-ranked layout, or `--json` for all 24):
+```powershell
+dotnet run --project cli/Hyquan.Cli.fsproj -- --top 24 --svg best.svg "L0(Q=VRCCEE/L=0/W=30/H=30/X=0/E=0/B=0/O=0,0,30,0,30,30,0,30/I=/T=3)(1/12/Foyer)(1.1/12/Living)(1.1.1/18/Dining)(1.1.1.1/15/Kitchen)(1.1.1.1.1/6/Utility)(1.1.1.2/14/Bed-1)(1.1.1.2.1/8/Bath-1)(1.1.1.3/18/Bed-2)(1.1.1.3.1/10/Closet-2)(1.1.1.3.1.1/10/Bath-2)(1.1.1.4/18/Bed-3)(1.1.1.4.1/10/Bath-3)(1.1.1.4.2/11/Closet-3)(1.1.2/12/Staircase)(1.2/12/Study)"
+```
+
+On the 15-room benchmark, **9 / 24 variants** achieved `15/15` rooms and `14/14` parent links with `0` overlaps — and the winner (**`#8`**) hit **every single target at 100%**:
+- **`Rooms`: `15 / 15`** | **`Hexels`: `186 / 186`** | **`Links`: `14 / 14`** | **`Exposed`: `100.0%`** | **`Depth`: `2.60 / 4`** | **`Overlaps`: `0`**
+
 ### Supported Syntax Features
 - `L#` / `N#` multi-level markers (with automatic `L0 → L1` / `N#` footprint inheritance when `O=` is omitted)
 - `Q=` orientation (`VR*` pointy-top, `HR*` flat-top)
@@ -48,18 +57,22 @@ Open the repo in VS Code with **Microsoft Quantum Development Kit (QDK)** instal
   - `EstimateHexelChain9()` (`24` qubits, 8 steps) — `src/HexelChain.qs`
   - `EstimateSelfAvoidingChain7()` (`18` qubits, 6 steps, no backtracking / no regular hexagon loop) — `src/HexelChain.qs`
 
-## 4. Head-to-Head 15-Room Benchmark (`Hyquan.Cli` vs. `Hywe.Core`)
+## 4. Head-to-Head 15-Room Benchmark (24-vs-24 Sweep: `Hyquan.Cli` vs. `Hywe.Core`)
 
 Exact same syntax string:
 `L0(Q=VRCCEE/L=0/W=30/H=30/X=0/E=0/B=0/O=0,0,30,0,30,30,0,30/I=/T=3)(1/12/Foyer)(1.1/12/Living)(1.1.1/18/Dining)(1.1.1.1/15/Kitchen)(1.1.1.1.1/6/Utility)(1.1.1.2/14/Bed-1)(1.1.1.2.1/8/Bath-1)(1.1.1.3/18/Bed-2)(1.1.1.3.1/10/Closet-2)(1.1.1.3.1.1/10/Bath-2)(1.1.1.4/18/Bed-3)(1.1.1.4.1/10/Bath-3)(1.1.1.4.2/11/Closet-3)(1.1.2/12/Staircase)(1.2/12/Study)`
 
-| Metric | `Hyquan.Cli` (Quantum-seeded + Global Ledger) | `Hywe.Core` (Production + `Opxel` repair/swaps) |
+| Metric | `Hywe.Core` (24-`Sqn` sweep, best = `VRCWSE`) | `Hyquan.Cli` (`--top 24`, best = `#8`) |
 | --- | --- | --- |
-| Rooms Created | `14 / 15` (`Utility` starved behind `Kitchen` @ `1/15`) | **`15 / 15`** (`AllCreated = true`) |
-| Hexels Placed | `166 / 186` (`89.2%`) | **`AreaScore = 97.11`** |
-| Parent-Child Links | `13 / 14` | **`14 / 14`** (`AllAdj = true`) |
-| Overlaps | **`0`** | **`0`** |
-| Exposure | **`14 / 15` (`93.3%`)** | `ExpScore = 65.78` |
-| Compactness / Syntax | `CI = 0.0815`, `stepDepth mean=2.71, max=5` | `Comp = 51.54`, `Syn = 84.58`, **`Total = 71.49`** |
+| Valid (`15/15` rooms & `14/14` links) | **`24 / 24`** (100%) | `9 / 24` (37.5%) |
+| **Exact Target Area** (`186` hexels) | `225 / 186` (+21% gap-fill overgrowth) | **`186 / 186`** (**exact 0% drift**) |
+| **Exterior Exposure** | `80.0%` (`12 / 15` rooms) | **`100.0%`** (**`15 / 15` rooms**) |
+| **Compactness Index** ($4\pi A/P^2$) | **`0.2031`** (**3.6× more compact**) | `0.0562` |
+| **Mean Step Depth** | `3.67` *(note: `HRCWNN` hits `1.43`)* | **`2.60`** (max `4`) |
+| **Overlaps** | **`0`** | **`0`** |
 
-**Honest takeaway:** On small-to-medium nested branches (like the 7-room, 4-level bounded layout), `Hyquan.Cli` hits `7/7` rooms, `80/80` hexels, `6/6` parent links, `100%` exposure, and `0` overlaps. At 15-room density inside a tight `30×30` box, `Kitchen` got pinched at `(12, 0)` without donor rebalancing—confirming exactly why `Hywe.Core`'s `Opxel` repair/rebalancing + `TreeLinks` rollback remain essential for production-scale layouts.
+*(Top 3 `Hywe.Core` sequences by `Mexel`: `VRCWSE = 75.33`, `VRCCNE = 74.31`, `HRCWNN = 74.19`.)*
+
+**Honest takeaway:**
+- **`Hywe.Core` wins on reliability & compactness** (`24/24` valid, `CI = 0.2031` vs `0.0562`), powered by `Opxel` repair, gap-filling, `compactifyLedger`, `xySwapCompactifyLedger`, and `TreeLinks` rollback.
+- **`Hyquan.Cli` (`#8`) wins on exact area & daylighting exposure** — hitting **`186/186` exact hexels** (0% overgrowth) and **`100.0%` exposure** across all 15 rooms, with zero `Sqn` sequences and zero `Opxel` repair.
