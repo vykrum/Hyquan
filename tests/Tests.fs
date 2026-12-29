@@ -532,3 +532,32 @@ let ``Analytical two-qubit gate counts confirm XY-mixer eliminates O(n^2) area-p
     Assert.True(xy2Q e4 < penalty2Q n4 e4)
     Assert.Equal(1986, penalty2Q n4 e4)
     Assert.Equal(468, xy2Q e4)
+
+[<Fact>]
+let ``Ring-4 boundary-only 50-hexel formulation cuts qubits to 24 and 2Q gates to 72 per layer`` () =
+    let vrOffsets = [| (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+    let coords = ResizeArray<int * int>()
+    coords.Add((0, 0))
+    let mutable s = 0
+    for _ = 1 to 4 do
+        let e = coords.Count - 1
+        for i = s to e do
+            let cx, cy = coords.[i]
+            for dx, dy in vrOffsets do
+                let nx = (cx + dx, cy + dy)
+                if not (coords.Contains nx) then coords.Add nx
+        s <- e + 1
+    let arr = coords.ToArray()
+    let coreCount = 37
+    let ringCount = arr.Length - coreCount
+    Assert.Equal(24, ringCount)
+
+    let ringEdges =
+        [| for u = coreCount to arr.Length - 1 do
+            let cx, cy = arr.[u]
+            for dx, dy in vrOffsets do
+                let v = Array.IndexOf(arr, (cx + dx, cy + dy))
+                if v > u && v >= coreCount then yield (u - coreCount, v - coreCount) |]
+    // Ring 4 is a 24-vertex cycle -> exactly 24 edges -> 3 * 24 = 72 2Q gates/layer
+    Assert.Equal(24, ringEdges.Length)
+    Assert.Equal(72, 3 * ringEdges.Length)

@@ -205,4 +205,28 @@ namespace Hyquan.Quantum {
         let bits = RunUnboundCoxelXYQaoa(edges, Length(coords), 50, [-0.40, 0.80], [0.10, -0.10], 1.0);
         return DecodePointySelection(patch, bits);
     }
+
+    /// Warm-start / boundary-only 50-hexel coxel (24 qubits instead of 61):
+    /// Fixes rings 0..3 (37 core cells) classically and runs Dicke + XY-mixer QAOA strictly over
+    /// ring 4's 24 outer-boundary cells choosing 13 (37 + 13 = 50 total hexels).
+    operation SampleUnboundCoxel50Ring4XY() : PointyCoord[] {
+        let patch = BuildPointyPatch(4);
+        let (coords, allEdges) = patch!;
+        let coreCount = 37;
+        let ringCount = Length(coords) - coreCount; // 24 cells on ring 4
+
+        mutable ringEdges = [];
+        for (u, v) in allEdges {
+            if u >= coreCount and v >= coreCount {
+                ringEdges += [(u - coreCount, v - coreCount)];
+            }
+        }
+
+        let bits = RunUnboundCoxelXYQaoa(ringEdges, ringCount, 13, [-0.40, 0.80], [0.10, -0.10], 1.0);
+        let coreCoords = coords[0 .. coreCount - 1];
+        let ringCoords = coords[coreCount .. Length(coords) - 1];
+        let ringPatch = PointyPatch(ringCoords, ringEdges);
+        let selectedRing = DecodePointySelection(ringPatch, bits);
+        return coreCoords + selectedRing;
+    }
 }
