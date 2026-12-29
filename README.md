@@ -24,6 +24,7 @@ Pure Q# exploration of quantum-native discrete spatial algorithms inspired by `H
 - [04 — Quantum Sibling Clusters](docs/04-sibling-clusters.md)
 - [05 — Quantum Macro-Increments & Override Logs](docs/05-quantum-increments.md)
 - [06 — From-Scratch Q# Encodings & Hybrid Observations](docs/06-from-scratch-observations.md)
+- [07 — Milestone Summary & Cross-Repo Impact](docs/07-milestone-summary.md)
 
 ## Running & Testing
 
