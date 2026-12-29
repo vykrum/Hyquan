@@ -1292,7 +1292,26 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         const program = { sources: [['main.qs', code]], languageFeatures: [] };
         const raw = await compiler.getEstimates(program, expr, '[{}]');
         const dt = (performance.now() - t0).toFixed(1);
-        outEl.textContent = `Azure Quantum Resource Estimate (${dt} ms):\n${typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2)}`;
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        const item = Array.isArray(parsed) ? parsed[0] : parsed;
+        if (item && item.physicalCountsFormatted) {
+          const f = item.physicalCountsFormatted;
+          const lc = item.logicalCounts || {};
+          const lq = item.logicalQubit || {};
+          outEl.textContent =
+            `Azure Quantum Resource Estimate for ${expr} (${dt} ms)\n\n` +
+            `  Status:              ${item.status}\n` +
+            `  Logical qubits:      ${lc.numQubits ?? '-'} pre-layout (${f.algorithmicLogicalQubits} post-layout, d=${lq.codeDistance ?? '-'})\n` +
+            `  Physical qubits:     ${f.physicalQubits}  (Algorithm: ${f.physicalQubitsForAlgorithm}, T-factories: ${f.physicalQubitsForTfactories}, ${f.physicalQubitsForTfactoriesPercentage})\n` +
+            `  Runtime:             ${f.runtime}\n` +
+            `  rQOPS:               ${f.rqops}\n` +
+            `  T states:            ${f.numTstates}  (T-factories: ${f.numTfactories})\n` +
+            `  Rotation gates:      ${lc.rotationCount ?? '-'} (depth ${lc.rotationDepth ?? '-'})\n` +
+            `  CCZ / CCiX gates:    ${lc.cczCount ?? '-'} / ${lc.ccixCount ?? '-'}\n` +
+            `  Measurements:        ${lc.measurementCount ?? '-'}`;
+        } else {
+          outEl.textContent = `Azure Quantum Resource Estimate (${dt} ms):\n${typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2)}`;
+        }
         status.textContent = `Resource estimate completed in ${dt} ms.`;
       } catch (err) {
         status.textContent = 'Resource estimation error.';
