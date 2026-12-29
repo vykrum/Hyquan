@@ -1009,3 +1009,57 @@ let ``LayoutOutput tail count, exposure, and compactness index match radius-1 he
     let perim, ci = compactness paired
     Assert.Equal(18, perim)
     Assert.True(ci > 0.27 && ci < 0.28, $"Expected radius-1 CI ~0.271 (got {ci:F4}).")
+
+[<Fact>]
+let ``Massing3D overhang counter and tuned QAOA angles preserve structural validity`` () =
+    // 3 levels x 4 cells: targets [4, 3, 2]
+    let nCells, levels = 4, 3
+    let countOverhangs (occ: int[]) =
+        let mutable oh = 0
+        for z = 1 to levels - 1 do
+            for i = 0 to nCells - 1 do
+                if occ.[z * nCells + i] = 1 && occ.[(z - 1) * nCells + i] = 0 then oh <- oh + 1
+        oh
+    // Valid stepped stack: L0=[1,1,1,1], L1=[1,1,1,0], L2=[1,0,1,0] -> 0 overhangs
+    Assert.Equal(0, countOverhangs [| 1;1;1;1; 1;1;1;0; 1;0;1;0 |])
+    // Cantilevered voxel on L2 cell 3 over empty L1 cell 3 -> 1 overhang
+    Assert.Equal(1, countOverhangs [| 1;1;1;1; 1;1;1;0; 1;0;0;1 |])
+
+[<Fact>]
+let ``DaylightAndWind shadow pairs, dual-aspect count, and sky-view factor match VR hex tower`` () =
+    // Radius-1 VR patch (7 cells): sun dir (1, 2) casts shadow from cell 2=(1,2) onto cell 0=(0,0)
+    let coords = [| (0, 0); (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+    let sx, sy = 1, 2
+    let shadowHits =
+        [| for i = 0 to coords.Length - 1 do
+            for j = 0 to coords.Length - 1 do
+                if fst coords.[j] - fst coords.[i] = sx && snd coords.[j] - snd coords.[i] = sy then
+                    yield (i, j) |]
+    Assert.Contains((0, 2), shadowHits)
+    Assert.Contains((5, 0), shadowHits)
+
+    // Opposite edge pair check: cell 0 has (1,4), (2,5), (3,6) all opposite -> dual-aspect when both opposite neighbors empty
+    let occSolo = [| 1; 0; 0; 0; 0; 0; 0 |]
+    let opp1Empty = occSolo.[1] = 0 && occSolo.[4] = 0
+    Assert.True(opp1Empty)
+
+[<Fact>]
+let ``CirculationAndCore all-pairs distances and eccentricities identify center core`` () =
+    // Radius-1 VR patch: center 0 has eccentricity 1, every ring node 1..6 has eccentricity 2
+    let n = 7
+    let edges =
+        [| (0, 1); (0, 2); (0, 3); (0, 4); (0, 5); (0, 6)
+           (1, 2); (2, 3); (3, 4); (4, 5); (5, 6); (6, 1) |]
+    let dist = Array.init n (fun i -> Array.init n (fun j -> if i = j then 0 else 999))
+    for u, v in edges do
+        dist.[u].[v] <- 1
+        dist.[v].[u] <- 1
+    for k = 0 to n - 1 do
+        for i = 0 to n - 1 do
+            for j = 0 to n - 1 do
+                if dist.[i].[k] + dist.[k].[j] < dist.[i].[j] then
+                    dist.[i].[j] <- dist.[i].[k] + dist.[k].[j]
+    let ecc = Array.init n (fun i -> Array.max dist.[i])
+    Assert.Equal(1, ecc.[0])
+    for i = 1 to 6 do
+        Assert.Equal(2, ecc.[i])

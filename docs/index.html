@@ -189,6 +189,7 @@
     </div>
     <nav class="tabs">
       <button id="tab-studio" class="active" onclick="showTab('studio')">Layout Studio (SVG)</button>
+      <button id="tab-massing" onclick="showTab('massing')">3D Massing (WASM)</button>
       <button id="tab-wasm" onclick="showTab('wasm')">Live Q# (WASM)</button>
       <button id="tab-qsharp" onclick="showTab('qsharp')">Q# Circuits &amp; RE Results</button>
     </nav>
@@ -238,6 +239,25 @@
       </div>
 
       <div id="gallery" class="grid"></div>
+    </section>
+
+    <section id="panel-massing" class="panel">
+      <div class="controls">
+        <label>3D Volumetric Massing Viewer (Isometric Hex Extrusions &bull; Powered by <code>src/Massing3D.qs</code>)</label>
+        <div class="row" style="margin-top:0;">
+          <select id="massingPreset" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;">
+            <option value="3l4" selected>3-Story Stepped Quad Tower (12q, targets [4, 3, 2])</option>
+            <option value="2l7">2-Story Hexagonal Tower (14q, targets [5, 3])</option>
+          </select>
+          <button class="btn" onclick="window.runMassing3DWasm()">Sample Live Q# Massing (WASM)</button>
+          <button class="btn secondary" onclick="window.renderMassing3DSample()">Preview Ideal Stepped Stack</button>
+        </div>
+        <div id="massingStatus" class="status">Click <strong>Preview Ideal Stepped Stack</strong> (instant) or <strong>Sample Live Q# Massing (WASM)</strong> to run <code>RunMassing3DQaoa</code> directly in your browser.</div>
+      </div>
+      <div class="info-card">
+        <div id="massingSvgWrap" style="display:flex;justify-content:center;align-items:center;min-height:360px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;"></div>
+        <div id="massingMetrics" class="meta" style="margin-top:10px;font-size:12.5px;"></div>
+      </div>
     </section>
 
     <section id="panel-wasm" class="panel">
@@ -327,9 +347,11 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
 
     function showTab(name) {
       document.getElementById('tab-studio').classList.toggle('active', name === 'studio');
+      document.getElementById('tab-massing').classList.toggle('active', name === 'massing');
       document.getElementById('tab-wasm').classList.toggle('active', name === 'wasm');
       document.getElementById('tab-qsharp').classList.toggle('active', name === 'qsharp');
       document.getElementById('panel-studio').classList.toggle('active', name === 'studio');
+      document.getElementById('panel-massing').classList.toggle('active', name === 'massing');
       document.getElementById('panel-wasm').classList.toggle('active', name === 'wasm');
       document.getElementById('panel-qsharp').classList.toggle('active', name === 'qsharp');
     }
@@ -1412,6 +1434,170 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
       }
       return parsedShots;
     };
+
+    // --- 3D Volumetric Massing Viewer (Isometric Hex Extrusion + Live Q# WASM) ---
+    const MASSING_COORDS = {
+      '3l4': [[0, 0], [2, 0], [1, 2], [-1, 2]],
+      '2l7': [[0, 0], [2, 0], [1, 2], [-1, 2], [-2, 0], [-1, -2], [1, -2]]
+    };
+    const MASSING_EDGES = {
+      '3l4': [[0,1],[1,2],[2,3],[0,2]],
+      '2l7': [[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,2],[2,3],[3,4],[4,5],[5,6],[6,1]]
+    };
+    const MASSING_LEVELS = { '3l4': 3, '2l7': 2 };
+
+    function renderIsometricMassingSvg(presetKey, occ) {
+      const coords = MASSING_COORDS[presetKey];
+      const edges = MASSING_EDGES[presetKey];
+      const levels = MASSING_LEVELS[presetKey];
+      const n = coords.length;
+      const hexR = 32, isoY = 0.56, floorH = 38;
+      const project = (gx, gy, z) => {
+        const px = 260 + gx * hexR * 0.96 - gy * 4;
+        const py = 240 - gy * hexR * 0.62 * isoY - z * floorH;
+        return [px, py];
+      };
+      const topVerts = (gx, gy, z) => {
+        const [cx, cy] = project(gx, gy, z);
+        return [[0,-1.5],[1,-0.5],[1,0.5],[0,1.5],[-1,0.5],[-1,-0.5]].map(([vx, vy]) => [cx + vx * hexR * 0.58, cy + vy * hexR * 0.58 * isoY]);
+      };
+      const polyStr = pts => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+
+      let total = 0, overhangs = 0, sharedH = 0, sharedV = 0, footprint = 0;
+      const drawList = [];
+      for (let z = 0; z < levels; z++) {
+        const off = z * n;
+        for (let i = 0; i < n; i++) {
+          if (occ[off + i] !== 1) continue;
+          total++;
+          if (z === 0) footprint++;
+          const isOh = z > 0 && occ[(z - 1) * n + i] === 0;
+          if (isOh) overhangs++;
+          const [gx, gy] = coords[i];
+          drawList.push({ z, i, gx, gy, isOh, depth: z * 100 - gy * 5 + gx * 0.1 });
+        }
+        for (const [u, v] of edges) if (occ[off + u] === 1 && occ[off + v] === 1) sharedH++;
+      }
+      for (let z = 0; z < levels - 1; z++) {
+        for (let i = 0; i < n; i++) if (occ[z * n + i] === 1 && occ[(z + 1) * n + i] === 1) sharedV++;
+      }
+      drawList.sort((a, b) => a.depth - b.depth);
+
+      const levelColors = [
+        ['#6366f1', '#4338ca', '#4f46e5'],
+        ['#14b8a6', '#0f766e', '#0d9488'],
+        ['#f59e0b', '#b45309', '#d97706']
+      ];
+      let svgBody = '';
+      for (const item of drawList) {
+        const top = topVerts(item.gx, item.gy, item.z + 1);
+        const bot = topVerts(item.gx, item.gy, item.z);
+        const [cTop, cDark, cMid] = item.isOh ? ['#f87171', '#b91c1c', '#dc2626'] : levelColors[item.z % levelColors.length];
+        // Front 3 visible side faces: edges (1-2), (2-3), (3-4)
+        for (const [a, b, fill] of [[1, 2, cMid], [2, 3, cDark], [3, 4, cMid]]) {
+          svgBody += `<polygon points="${polyStr([top[a], top[b], bot[b], bot[a]])}" fill="${fill}" stroke="#ffffff" stroke-width="0.8" />`;
+        }
+        svgBody += `<polygon points="${polyStr(top)}" fill="${cTop}" stroke="#ffffff" stroke-width="1" />`;
+        const [lx, ly] = project(item.gx, item.gy, item.z + 1);
+        svgBody += `<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" text-anchor="middle" font-size="9" font-family="ui-monospace,Consolas,monospace" fill="#fff" font-weight="600">L${item.z}</text>`;
+      }
+      const sideFaces = 6 * total - 2 * sharedH;
+      const roofFaces = total - sharedV;
+      const sv = total > 0 ? ((sideFaces + roofFaces) / total).toFixed(2) : '0.00';
+      document.getElementById('massingSvgWrap').innerHTML = `<svg viewBox="0 0 520 340" width="520" height="340" xmlns="http://www.w3.org/2000/svg"><rect width="520" height="340" fill="#f8fafc"/>${svgBody}<text x="14" y="326" font-size="11" font-family="ui-monospace,Consolas,monospace" fill="#475569">Blue=L0  Teal=L1  Amber=L2  Red=Unsupported overhang</text></svg>`;
+      document.getElementById('massingMetrics').textContent =
+        `Voxels: ${total} • Footprint: ${footprint} • Levels: ${levels} • Overhangs: ${overhangs} • Side faces: ${sideFaces} • Roof faces: ${roofFaces} • S/V ratio: ${sv}`;
+    }
+
+    window.renderMassing3DSample = () => {
+      const key = document.getElementById('massingPreset').value;
+      const occ = key === '3l4' ? [1,1,1,1, 1,1,1,0, 1,0,1,0] : [1,1,1,1,1,0,0, 1,1,1,0,0,0,0];
+      renderIsometricMassingSvg(key, occ);
+      document.getElementById('massingStatus').textContent = `Showing ideal zero-overhang stepped ${key.toUpperCase()} preview.`;
+    };
+
+    window.runMassing3DWasm = async () => {
+      const key = document.getElementById('massingPreset').value;
+      const status = document.getElementById('massingStatus');
+      status.textContent = `Compiling & running ${key.toUpperCase()} 3D volumetric massing QAOA in WASM...`;
+      const code = `namespace Hyquan.MassingLive {
+    open Microsoft.Quantum.Arrays;
+    open Microsoft.Quantum.Convert;
+    open Microsoft.Quantum.Intrinsic;
+    open Microsoft.Quantum.Math;
+    open Microsoft.Quantum.Measurement;
+
+    operation ApplyScs(qs : Qubit[], n : Int, k : Int) : Unit is Adj + Ctl {
+        let t1 = 2.0 * ArcCos(Sqrt(1.0 / IntAsDouble(n)));
+        within { CNOT(qs[n - 2], qs[n - 1]); } apply { Controlled Ry([qs[n - 1]], (t1, qs[n - 2])); }
+        for l in 2 .. k {
+            if n - l - 1 >= 0 {
+                let tL = 2.0 * ArcCos(Sqrt(IntAsDouble(l) / IntAsDouble(n)));
+                within { CNOT(qs[n - l - 1], qs[n - 1]); } apply { Controlled Ry([qs[n - 1], qs[n - l]], (tL, qs[n - l - 1])); }
+            }
+        }
+    }
+    operation PrepDicke(qs : Qubit[], k : Int) : Unit is Adj + Ctl {
+        let n = Length(qs);
+        for i in n - k .. n - 1 { X(qs[i]); }
+        for m in n .. -1 .. 2 { ApplyScs(qs[0 .. m - 1], m, if k < m { k } else { m }); }
+    }
+    operation SampleMassing() : Int[] {
+        let n = ${MASSING_COORDS[key].length};
+        let levels = ${MASSING_LEVELS[key]};
+        let targets = ${key === '3l4' ? '[4, 3, 2]' : '[5, 3]'};
+        let edges = ${key === '3l4' ? '[(0,1),(1,2),(2,3),(0,2)]' : '[(0,1),(0,2),(0,3),(0,4),(0,5),(0,6),(1,2),(2,3),(3,4),(4,5),(5,6),(6,1)]'};
+        use qs = Qubit[n * levels];
+        for z in 0 .. levels - 1 { PrepDicke(qs[z * n .. z * n + n - 1], targets[z]); }
+        let gammas = [-0.25, -0.50];
+        let betas = [0.25, 0.12];
+        for layer in 0 .. 1 {
+            let g = gammas[layer]; let b = betas[layer];
+            for z in 0 .. levels - 1 {
+                let off = z * n;
+                for (u, v) in edges { Rz(0.25 * g, qs[off + u]); Rz(0.25 * g, qs[off + v]); Rzz(-0.25 * g, qs[off + u], qs[off + v]); }
+            }
+            for z in 0 .. levels - 2 {
+                let lo = z * n; let hi = (z + 1) * n;
+                for i in 0 .. n - 1 {
+                    Rz(1.0 * g, qs[lo + i]); Rz(-0.5 * g, qs[hi + i]); Rzz(-1.0 * g, qs[lo + i], qs[hi + i]);
+                }
+            }
+            for z in 0 .. levels - 1 {
+                let off = z * n;
+                for (u, v) in edges { Rxx(2.0 * b, qs[off + u], qs[off + v]); Ryy(2.0 * b, qs[off + u], qs[off + v]); }
+            }
+        }
+        mutable occ = [];
+        for r in MResetEachZ(qs) { occ += [if r == One { 1 } else { 0 }]; }
+        return occ;
+    }
+}`;
+      try {
+        const compiler = await ensureCompiler();
+        const t0 = performance.now();
+        const evtTarget = (qsharpMod && qsharpMod.QscEventTarget) ? new qsharpMod.QscEventTarget(true) : new EventTarget();
+        let occ = null;
+        const parse = (raw) => {
+          if (occ) return;
+          const nums = formatQscResult(raw).match(/\d+/g);
+          if (nums && nums.length === MASSING_COORDS[key].length * MASSING_LEVELS[key]) occ = nums.map(Number);
+        };
+        evtTarget.addEventListener('Result', (ev) => parse(ev.detail));
+        await compiler.run({ sources: [['main.qs', code]], languageFeatures: [] }, 'Hyquan.MassingLive.SampleMassing()', 1, evtTarget);
+        if (!occ && typeof evtTarget.getResults === 'function') for (const item of evtTarget.getResults()) parse(item);
+        const dt = (performance.now() - t0).toFixed(1);
+        if (occ) {
+          renderIsometricMassingSvg(key, occ);
+          status.textContent = `Sampled live Q# WASM ${key.toUpperCase()} volumetric massing in ${dt} ms!`;
+        } else {
+          status.textContent = 'No measurement array returned.';
+        }
+      } catch (err) {
+        status.textContent = `Error: ${err && err.message ? err.message : String(err)}`;
+      }
+    };
+    window.renderMassing3DSample();
   </script>
 </body>
 </html>
