@@ -109,6 +109,12 @@ Real **Azure Quantum Resource Estimator** runs from the VS Code **Microsoft Quan
 | **`SampleReservedBaseSelectorSmall()`** *(browser WASM, `M=13, K=3, reserved=[1,5,9]`, 1 iter)* | `31` (`79` post, `d=13`) | `84.47 %` | **`171,900`** (**lowest T-budgeted RE**) | **`3 ms`** | `808` T (`202 CCZ`, `0 rot`) / `15.19M` |
 | **`SampleMultiRoomPartition7Compact()`** *(browser WASM, core-fixed, anti-tail triangle, p=2)* | `18` (`49` post, `d=13`) | `94.23 %` | **`286,960`** (**1.95× fewer vs. Optimized**) | **`8 ms`** | `2.27k` T (`72 CCZ`, `132 rot`) / `9.42M` |
 | **`SampleHexelChain5Pointy()`** *(browser WASM, 4 steps, VRCCEE)* | `8` (`25` post, `d=9`) | `98.81 %` | `341,010` | **`104 µs`** | `104` T (`8 rot`) / `6.94M` |
+| **`SampleMassingStack3L4()`** *(3-story stepped quad, tuned `pZeroOh=91.3%`)* | `12` | `97.50 %` | **`513,084`** | **`8 ms`** | `7,307,693` |
+| **`EstimateMassingStack3L7()`** *(3-story hex tower, `[6,4,2]`)* | `21` | `96.76 %` | `818,550` | **`21 ms`** | `9,833,334` |
+| **`EstimateMassingStack2L19()`** *(2-story radius-2 volumetric block, `[14,9]`)* | `38` | **`90.30 %`** | **`578,066`** (**smaller than `3L7`**) | `100 ms` | `14,264,706` |
+| **`SampleVentilatedTower2L7()`** *(solar + wind + cross-ventilation)* | `14` | `96.35 %` | `579,150` | **`22 ms`** | `7,833,334` |
+| **`EstimateCorePlacement19()`** *(dual-core separation, radius-2)* | `19` | `95.69 %` | **`564,300`** | **`26 ms`** | `9,000,000` |
+| **`EstimateParetoSolarTerrace3L7()`** *(combined `Massing3D + DaylightAndWind`)* | `21` | `97.02 %` | `890,550` (**only +8.8% vs. `3L7`**) | **`23 ms`** | `9,833,334` |
 
 **Key Resource Estimator takeaways:**
 1. **XY-mixer pays off even more physically than analytically:** Cutting `ApplyAreaPenalty`'s all-to-all `Rzz` gates dropped physical qubits **4.95×** (`1.96M → 395k`) and reduced T-factory share from `95.69%` to `72.94%` (trading parallel T-factories for serial runtime `78 ms → 611 ms`).

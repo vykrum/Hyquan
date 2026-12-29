@@ -67,7 +67,7 @@ Hyquan/
   - **Layout Studio (SVG):** Exact `VR` + `HR` irregular Hygrid hexagon layout generator from Hywe syntax, with an optional **`Use live Q# WASM (≤3 children)`** toggle driving child-seed angles from real `SampleMultiRoomPartition7Compact()` shots.
   - **3D Massing (WASM):** Extruded isometric hex volumetric massing viewer powered by `src/massing/Massing3D.qs`.
   - **Live Q# (WASM):** Compiles, simulates, and runs **real Azure Quantum Resource Estimation** directly in the browser via Microsoft's official `qsharp-lang@1.35.0` WASM bundle (zero Python, zero Node, zero server).
-  - **Q# Circuits & RE Results:** Full summary of verified runs and Resource Estimator benchmarks (**16 real RE runs** logged).
+  - **Q# Circuits & RE Results:** Full summary of verified runs and Resource Estimator benchmarks (**22 real RE runs** logged).
 - **Q# Circuits (VS Code):** Open this repository in VS Code with the **Microsoft Quantum Development Kit (QDK)** extension installed, then click **Run** or **Estimate** above operations in `src/core/`, `src/layout/`, or `src/massing/`.
 - **JSON Patch Hand-Off (`Hywe.Core` ↔ `Hyquan`):**
   ```powershell
