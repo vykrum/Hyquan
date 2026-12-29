@@ -1,6 +1,6 @@
 # 07 — Milestone Summary & Cross-Repo Impact
 
-A concise synthesis of the from-scratch Q# exploration in `Hyquan`, the **12 real Azure Quantum Resource Estimator runs**, and the **5 deterministic upgrades** transferred upstream into `Hywe.Core`.
+A concise synthesis of the from-scratch Q# exploration in `Hyquan`, the **16 real Azure Quantum Resource Estimator runs** (12 VS Code QDK + 4 live browser `qsharp-lang@1.35.0` WASM), and the **6 deterministic upgrades** transferred upstream into `Hywe.Core`.
 
 ## 1. Architectural Outcome
 
@@ -18,14 +18,14 @@ The two repositories remain **completely decoupled**:
 | **`O(w)` Ripple-Borrow Arithmetic** | `BaseSelector.qs` | Replaced `ApplyOnInt` tables: `M=100, K=5` ran in **`197,390` qubits / `8 ms`**; `M=12, K=4, minGap=2` ran **~10× faster/iter** (`~323 ms → 32 ms`) and **1.55× fewer qubits** (`403k → 260k`) |
 | **Core-Fixed Ancilla-Free QAOA** | `MultiRoomPartition.qs` | Cut logical qubits `14 → 12` and slashed runtime **41×** (`41 ms → 1 ms`) while structurally enforcing parent-child connectivity + exterior exposure bias |
 
-## 3. Complete 12-Run Azure Quantum Resource Estimator Table
+## 3. Complete 16-Run Azure Quantum Resource Estimator Table
 
 | Entry Point | Logical Qubits | T-Factory % | Physical Qubits | Runtime | T States / rQOPS |
 | --- | --- | --- | --- | --- | --- |
 | `SampleUnboundCoxel50Pointy()` (X-mixer + penalty) | `61` | `95.69 %` | `1,956,388` | `78 ms` | `21,470,589` |
 | `SampleUnboundCoxel50XY()` (Dicke + XY-mixer) | `61` | `72.94 %` | `394,856` | `611 ms` | `19,473,685` |
 | `SampleUnboundCoxel50Ring4XY()` (Ring-4 boundary-only) | **`24`** | `92.38 %` | `389,700` | `53 ms` | `11,000,000` |
-| `EstimateBaseSelectorMedium()` (`M=64, K=5`, 1 iter) | `30` | `75.29 %` | **`192,858`** | `4 ms` | `27,115,385` |
+| `EstimateBaseSelectorMedium()` (`M=64, K=5`, 1 iter) | `30` | `75.29 %` | `192,858` | `4 ms` | `27,115,385` |
 | `EstimateBaseSelectorArithmetic100()` (`M=100, K=5`, `O(w)`) | `35` | `63.75 %` | `197,390` | `8 ms` | `26,500,000` |
 | `EstimateBaseSelectorLarge()` (`M=128, K=6`, 1 iter) | `42` | **`59.17 %`** | `212,690` | `8 ms` | `32,166,667` |
 | `SampleRingBaseSelector()` (`M=12, K=4`, tables, 3 iters) | `16` | `84.81 %` | `403,268` | `968 ms` | `15,588,236` |
@@ -34,11 +34,16 @@ The two repositories remain **completely decoupled**:
 | `SampleMultiRoomPartition7Optimized()` (core-fixed, p=2) | **`12`** | `98.49 %` | `560,230` | **`1 ms`** | `7,954,546` |
 | `SampleVerticalCoreAlignment7()` (`L0 ↔ L1`, p=2) | `14` | `96.92 %` | `460,356` | `11 ms` | `8,076,924` |
 | `SampleCourtyardPlacement19()` (max-cut court, p=2) | `19` | `90.92 %` | `267,660` | `20 ms` | `9,000,000` |
+| `SampleBell()` *(browser WASM, 2q sanity check)* | `2` (`9` post) | `0.00 %` | `450` | **`4 µs`** | `0` T / `4.50M` |
+| **`SampleReservedBaseSelectorSmall()`** *(browser WASM, `reserved=[1,5,9]`, 1 iter)* | `31` (`79` post) | `84.47 %` | **`171,900`** | **`3 ms`** | `808` T / `15.19M` |
+| **`SampleMultiRoomPartition7Compact()`** *(browser WASM, anti-tail triangle, p=2)* | `18` (`49` post) | `94.23 %` | **`286,960`** | **`8 ms`** | `2.27k` T / `9.42M` |
+| `SampleHexelChain5Pointy()` *(browser WASM, 4 steps, VRCCEE)* | `8` (`25` post) | `98.81 %` | `341,010` | **`104 µs`** | `104` T / `6.94M` |
 
-## 4. Five Deterministic Upgrades Shipped to `Hywe.Core`
+## 4. Six Deterministic Upgrades Shipped to `Hywe.Core`
 
 1. **Angular sector seed selection** (`Coxel.selectChildSeeds`): Replaced degree-sorted chunking with contiguous angular sectors + host-aware open counts (`4×25` baseline jumped from `75/100, 1/4 adj` → `100/100, 3/4 adj`).
 2. **Parent-child connectivity enforcement** (`Opxel.SpatialLedger` `TreeLinks` rollback): Fixed broken parent links in the 15-room layout (`2 → 0` broken edges, `Mexel Total 59.00 → 72.75`).
 3. **Deterministic quantum-inspired base selector** (`Opxel.selectChildBasesQuantumInspired`): Zero-RNG mean-field coupling + swap/shift polish matching/beating SA in **< 50% evaluations** (`33–38` vs `80`).
 4. **XY-inspired area-preserving boundary swaps** (`Opxel.xySwapCompactifyLedger`): Exact-area pairwise frontier swaps strictly increasing compactness while preserving connectivity, exterior exposure, and parent links.
 5. **Max-cut daylighting courtyard growth** (`Opxel.applyAutoCourts`): Replaced first-match neighbor carving with deterministic `(solidNbrs - courtNbrs) + otherNbrs * 2 + landlockedNbrs * 10` scoring plus `TreeLinks` safety guards.
+6. **Triangle-compactness growth scoring** (`Opxel.growLedgerToBudget`): Backported `Hyquan`'s `ApplyTriangleCompactnessReward` idea (`ownNbrs * 10 + triangles * 6 - otherNbrs`), lifting the canonical 15-room benchmark `Total 71.49 → 72.49 (+1.00)`, `Comp 51.54 → 52.24 (+0.70)`, and `Exp 65.78 → 72.18 (+6.40)` (`24/24` sweep sequences valid, digest `250A1F85...`).
