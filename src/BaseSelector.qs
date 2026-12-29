@@ -176,27 +176,27 @@ namespace Hyquan.Quantum {
         } elif threshold >= maxStates {
             X(flag);
         } else {
-            use borrow = Qubit[w + 1];
+            use brw = Qubit[w + 1];
             within {
                 for i in 0 .. w - 1 {
                     let tBit = (threshold >>> i) &&& 1;
-                    // borrow[i+1] = MAJ(~reg[i], tBit, borrow[i])
+                    // brw[i+1] = MAJ(~reg[i], tBit, brw[i])
                     if tBit == 1 {
-                        // ~reg[i] & 1 ^ ~reg[i] & borrow[i] ^ 1 & borrow[i]
+                        // ~reg[i] & 1 ^ ~reg[i] & brw[i] ^ 1 & brw[i]
                         within { X(reg[i]); } apply {
-                            CNOT(reg[i], borrow[i + 1]);
-                            CNOT(borrow[i], borrow[i + 1]);
-                            CCNOT(reg[i], borrow[i], borrow[i + 1]);
+                            CNOT(reg[i], brw[i + 1]);
+                            CNOT(brw[i], brw[i + 1]);
+                            CCNOT(reg[i], brw[i], brw[i + 1]);
                         }
                     } else {
-                        // tBit == 0 -> borrow[i+1] = ~reg[i] & borrow[i]
+                        // tBit == 0 -> brw[i+1] = ~reg[i] & brw[i]
                         within { X(reg[i]); } apply {
-                            CCNOT(reg[i], borrow[i], borrow[i + 1]);
+                            CCNOT(reg[i], brw[i], brw[i + 1]);
                         }
                     }
                 }
             } apply {
-                CNOT(borrow[w], flag);
+                CNOT(brw[w], flag);
             }
         }
     }
@@ -204,18 +204,18 @@ namespace Hyquan.Quantum {
     /// Flips `flag` if and only if unsigned little-endian `regA` < `regB`, using O(w) gates and w+1 ancillas.
     operation ApplyLessThanRegs(regA : Qubit[], regB : Qubit[], flag : Qubit) : Unit is Adj + Ctl {
         let w = Length(regA);
-        use borrow = Qubit[w + 1];
+        use brw = Qubit[w + 1];
         within {
             for i in 0 .. w - 1 {
-                // borrow[i+1] = MAJ(~regA[i], regB[i], borrow[i])
+                // brw[i+1] = MAJ(~regA[i], regB[i], brw[i])
                 within { X(regA[i]); } apply {
-                    CCNOT(regA[i], regB[i], borrow[i + 1]);
-                    CCNOT(regA[i], borrow[i], borrow[i + 1]);
-                    CCNOT(regB[i], borrow[i], borrow[i + 1]);
+                    CCNOT(regA[i], regB[i], brw[i + 1]);
+                    CCNOT(regA[i], brw[i], brw[i + 1]);
+                    CCNOT(regB[i], brw[i], brw[i + 1]);
                 }
             }
         } apply {
-            CNOT(borrow[w], flag);
+            CNOT(brw[w], flag);
         }
     }
 
