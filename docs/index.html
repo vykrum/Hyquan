@@ -223,6 +223,9 @@
           <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
             <input id="showChain" type="checkbox" checked /> Show HexelChain spine
           </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;color:#4f46e5;">
+            <input id="useLiveWasm" type="checkbox" /> Use live Q# WASM (≤3 children)
+          </label>
           <button class="btn secondary" onclick="downloadAllJson()">Download All JSON</button>
         </div>
         <div id="status" class="status"></div>
@@ -423,7 +426,7 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
 
     const key = (x, y) => `${x},${y}`;
 
-    function solveLevel(prevFp, variantIdx, blk) {
+    function solveLevel(prevFp, variantIdx, blk, qsharpRingShot) {
       const flatTop = blk.seq.toUpperCase().startsWith('HR');
       const offsets = neighborOffsets(flatTop);
       const inherit = !!(prevFp && prevFp.size > 0 && (blk.outer.length < 3 || blk.isNest));
@@ -581,12 +584,42 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         }
         frontier.sort((a, b) => Math.atan2(a[1] - pcy, a[0] - pcx) - Math.atan2(b[1] - pcy, b[0] - pcx));
         const m = frontier.length, used = new Set();
-        for (let ci = 0; ci < children.length; ci++) {
-          if (m === 0) break;
-          const start = (variantIdx + Math.floor(ci * m / children.length)) % m;
-          for (let off = 0; off < m; off++) {
-            const cand = frontier[(start + off) % m], ck = key(cand[0], cand[1]);
-            if (!used.has(ck) && addCell(children[ci].id, cand[0], cand[1])) { used.add(ck); break; }
+        const angleDiff = (a, b) => {
+          const d = Math.abs(a - b) % (2 * Math.PI);
+          return d > Math.PI ? 2 * Math.PI - d : d;
+        };
+        if (qsharpRingShot && Array.isArray(qsharpRingShot) && qsharpRingShot.length === 7 && children.length <= 3 && m >= children.length) {
+          // Use ACTUAL Q# WASM measurement output from SampleMultiRoomPartition7Compact()
+          for (let ci = 0; ci < children.length; ci++) {
+            const targetRoom = ci + 1;
+            let sx = 0, sy = 0, cnt = 0;
+            for (let ri = 0; ri < 6; ri++) {
+              if (qsharpRingShot[ri + 1] === targetRoom) {
+                sx += offsets[ri][0]; sy += offsets[ri][1]; cnt++;
+              }
+            }
+            const prefAngle = cnt > 0
+              ? Math.atan2(sy / cnt, sx / cnt)
+              : (ci * 2 * Math.PI) / Math.max(1, children.length) - Math.PI;
+            let bestCand = null, bestD = 1e9;
+            for (const cand of frontier) {
+              const ck = key(cand[0], cand[1]);
+              if (used.has(ck)) continue;
+              const d = angleDiff(Math.atan2(cand[1] - pcy, cand[0] - pcx), prefAngle);
+              if (d < bestD) { bestD = d; bestCand = cand; }
+            }
+            if (bestCand && addCell(children[ci].id, bestCand[0], bestCand[1])) {
+              used.add(key(bestCand[0], bestCand[1]));
+            }
+          }
+        } else {
+          for (let ci = 0; ci < children.length; ci++) {
+            if (m === 0) break;
+            const start = (variantIdx + Math.floor(ci * m / children.length)) % m;
+            for (let off = 0; off < m; off++) {
+              const cand = frontier[(start + off) % m], ck = key(cand[0], cand[1]);
+              if (!used.has(ck) && addCell(children[ci].id, cand[0], cand[1])) { used.add(ck); break; }
+            }
           }
         }
         pendingChildren.set(parent.id, 0);
@@ -951,11 +984,12 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
       downloadText('hyquan_variants.json', JSON.stringify(clean, null, 2), 'application/json');
     }
 
-    function generate() {
+    async function generate() {
       const spec = document.getElementById('spec').value.trim();
       const topN = Math.max(1, Math.min(24, parseInt(document.getElementById('topN').value || '24', 10)));
       const orientMode = document.getElementById('orientMode').value;
       const showChain = document.getElementById('showChain').checked;
+      const useLiveWasm = document.getElementById('useLiveWasm') && document.getElementById('useLiveWasm').checked;
       const blocks = processFullString(spec);
       const status = document.getElementById('status');
       const gallery = document.getElementById('gallery');
@@ -965,32 +999,50 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         return;
       }
 
+      let qsharpShots = null;
+      let wasmMs = 0;
+      if (useLiveWasm && typeof window.sampleQsharpRingPartitions === 'function') {
+        status.textContent = `Running live Q# WASM (SampleMultiRoomPartition7Compact, ${topN} shots)...`;
+        try {
+          const wt0 = performance.now();
+          qsharpShots = await window.sampleQsharpRingPartitions(topN);
+          wasmMs = performance.now() - wt0;
+        } catch (err) {
+          status.textContent = `Live Q# WASM failed (${err && err.message ? err.message : err}); falling back to classical mirror.`;
+        }
+      }
+
       const t0 = performance.now();
       const variants = [];
       for (let v = 0; v < topN; v++) {
         const useHr = orientMode === 'hr' || (orientMode === 'both' && v % 2 === 1);
         const rotIdx = orientMode === 'both' ? Math.floor(v / 2) : v;
+        const ringShot = (qsharpShots && qsharpShots.length > 0) ? qsharpShots[v % qsharpShots.length] : null;
         let prevFp = null;
         const levels = [];
         for (const blk of blocks) {
           const overrideBlk = { ...blk, seq: useHr ? 'HR' : 'VR' };
-          const res = solveLevel(prevFp, rotIdx, overrideBlk);
+          const res = solveLevel(prevFp, rotIdx, overrideBlk, ringShot);
           levels.push(res.out);
           prevFp = res.fp;
         }
         const score = levels.reduce((s, o) => s + o.metrics.linksMet * 100 + o.metrics.created * 50 + o.metrics.ci * 100 + o.metrics.expPct * 0.5, 0);
-        variants.push({ variant: v, orient: useHr ? 'HR' : 'VR', score: Number(score.toFixed(2)), levels, svg: renderSvg(levels, showChain) });
+        variants.push({ variant: v, orient: useHr ? 'HR' : 'VR', quantumDriven: Boolean(ringShot), score: Number(score.toFixed(2)), levels, svg: renderSvg(levels, showChain) });
       }
       variants.sort((a, b) => b.score - a.score);
       lastVariants = variants;
       const dt = (performance.now() - t0).toFixed(1);
-      status.textContent = `Generated ${variants.length} ranked variants across ${blocks.length} level(s) in ${dt} ms.`;
+      const qTag = qsharpShots && qsharpShots.length > 0
+        ? ` • LIVE Q# WASM (${qsharpShots.length} real shots in ${wasmMs.toFixed(1)} ms)`
+        : ' • Classical mirror';
+      status.textContent = `Generated ${variants.length} ranked variants across ${blocks.length} level(s) in ${dt} ms${qTag}.`;
 
       gallery.innerHTML = variants.map((v, rank) => {
         const m = v.levels[0].metrics;
+        const badge = v.quantumDriven ? ' &bull; Q#' : '';
         return `<div class="card">
           <div class="card-head">
-            <span class="card-title">Rank #${rank + 1} (${v.orient} &bull; Var #${v.variant + 1})</span>
+            <span class="card-title">Rank #${rank + 1} (${v.orient} &bull; Var #${v.variant + 1}${badge})</span>
             <span class="card-actions"><button onclick="downloadVariantSvg(${rank})">SVG</button></span>
           </div>
           <div class="svg-wrap">${v.svg}</div>
@@ -1317,6 +1369,32 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         status.textContent = 'Resource estimation error.';
         outEl.textContent = `Error: ${err && err.message ? err.message : String(err)}`;
       }
+    };
+
+    window.sampleQsharpRingPartitions = async (shots) => {
+      const compiler = await ensureCompiler();
+      const preset = QS_PRESETS.compact;
+      const program = { sources: [['main.qs', preset.code]], languageFeatures: [] };
+      const evtTarget = (qsharpMod && qsharpMod.QscEventTarget)
+        ? new qsharpMod.QscEventTarget(true)
+        : new EventTarget();
+      const parsedShots = [];
+      const pushResult = (raw) => {
+        const str = formatQscResult(raw);
+        try {
+          const arr = JSON.parse(str);
+          if (Array.isArray(arr) && arr.length === 7) parsedShots.push(arr.map(Number));
+        } catch {
+          const nums = str.match(/-?\d+/g);
+          if (nums && nums.length === 7) parsedShots.push(nums.map(Number));
+        }
+      };
+      evtTarget.addEventListener('Result', (ev) => pushResult(ev.detail));
+      await compiler.run(program, preset.expr, Math.max(1, Math.min(24, shots)), evtTarget);
+      if (parsedShots.length === 0 && typeof evtTarget.getResults === 'function') {
+        for (const item of evtTarget.getResults()) pushResult(item);
+      }
+      return parsedShots;
     };
   </script>
 </body>
