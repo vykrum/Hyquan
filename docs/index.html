@@ -1116,6 +1116,23 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         }
     }
 
+    operation ApplyOnInt(
+        state : Int,
+        op : (Qubit => Unit is Adj + Ctl),
+        control : Qubit[],
+        target : Qubit
+    ) : Unit is Adj + Ctl {
+        within {
+            for i in 0 .. Length(control) - 1 {
+                if ((state >>> i) &&& 1) == 0 {
+                    X(control[i]);
+                }
+            }
+        } apply {
+            Controlled op(control, target);
+        }
+    }
+
     operation MarkNotReserved(reg : Qubit[], reserved : Int[], flag : Qubit) : Unit is Adj + Ctl {
         X(flag);
         for slot in reserved {
@@ -1128,7 +1145,7 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         let reserved = [1, 5, 9];
         use qs = Qubit[12];
         let regs = Chunks(4, qs);
-        ApplyToEachCA(H, qs);
+        for q in qs { H(q); }
 
         // 1 Grover iteration: P(10,3)/4096 = 720/4096 -> ~92.6% valid unreserved
         use inB = Qubit[3];
@@ -1150,8 +1167,7 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         }
 
         within {
-            ApplyToEachCA(H, qs);
-            ApplyToEachCA(X, qs);
+            for q in qs { H(q); X(q); }
         } apply {
             Controlled Z(qs[0 .. 10], qs[11]);
         }
@@ -1195,7 +1211,7 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
     operation SampleMultiRoomPartition7Compact() : Int[] {
         use qs = Qubit[12];
         let ring = Chunks(2, qs);
-        ApplyToEachCA(H, qs);
+        for q in qs { H(q); }
 
         let gammas = [0.80, 0.25];
         let betas = [0.75, 0.55];
@@ -1232,7 +1248,7 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         // 4 steps * 2 qubits = 8 qubits encoding turn indices 0..3 -> valid VR offsets
         use qs = Qubit[8];
         let steps = Chunks(2, qs);
-        ApplyToEachCA(H, qs);
+        for q in qs { H(q); }
 
         // Mild phase bias favoring smooth continuing directions
         for s in steps {
