@@ -68,8 +68,14 @@ Open the repo in VS Code with **Microsoft Quantum Development Kit (QDK)** instal
   - `SampleMultiRoomPartition7Compact()` (`12` logical qubits + 4 reused ancillas) — `src/MultiRoomPartition.qs`
   - `SampleReservedBaseSelectorSmall()` (`12` qubits, 1 iter) — `src/BaseSelector.qs`
   - `EstimateUnboundCoxel50BoundedXY()` (`61` qubits, zero-ancilla wall bias) — `src/UnboundCoxel.qs`
-  - `EstimateHexelChain9()` (`24` qubits, 8 steps) — `src/HexelChain.qs`
-  - `EstimateSelfAvoidingChain7()` (`18` qubits, 6 steps, no backtracking / no regular hexagon loop) — `src/HexelChain.qs`
+  - `EstimateHexelChain9()` (`24` qubits, 8 steps) — `src/layout/HexelChain.qs`
+  - `EstimateSelfAvoidingChain7()` (`18` qubits, 6 steps, no backtracking / no regular hexagon loop) — `src/layout/HexelChain.qs`
+  - `SampleMassingStack3L4()` (`12` qubits, 3-story stepped quad tower, tuned `pZeroOh = 91.3%`) — `src/massing/Massing3D.qs`
+  - `EstimateMassingStack3L7()` (`21` qubits, 3-story hex tower) — `src/massing/Massing3D.qs`
+  - `EstimateMassingStack2L19()` (`38` qubits, 2-story radius-2 volumetric block) — `src/massing/Massing3D.qs`
+  - `SampleVentilatedTower2L7()` (`14` qubits, solar + wind) — `src/massing/DaylightAndWind.qs`
+  - `EstimateCorePlacement19()` (`19` qubits, dual-core separation) — `src/massing/CirculationAndCore.qs`
+  - `EstimateParetoSolarTerrace3L7()` (`21` qubits, multi-objective Pareto) — `src/massing/ParetoMassing.qs`
 
 ## 4. Head-to-Head 15-Room Benchmark (24-vs-24 Sweep: `Hyquan.Cli` vs. `Hywe.Core`)
 

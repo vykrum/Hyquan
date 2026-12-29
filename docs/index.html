@@ -249,6 +249,11 @@
             <option value="3l4" selected>3-Story Stepped Quad Tower (12q, targets [4, 3, 2])</option>
             <option value="2l7">2-Story Hexagonal Tower (14q, targets [5, 3])</option>
           </select>
+          <select id="massingArchetype" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;">
+            <option value="compact" selected>Compact Tower (wComp=1.5, wOh=3.5)</option>
+            <option value="solar">Solar Terrace (wSolar=1.8, wSetback=1.4)</option>
+            <option value="wind">Ventilated Slab (wWind=1.8, wComp=0.3)</option>
+          </select>
           <button class="btn" onclick="window.runMassing3DWasm()">Sample Live Q# Massing (WASM)</button>
           <button class="btn secondary" onclick="window.renderMassing3DSample()">Preview Ideal Stepped Stack</button>
         </div>
@@ -1516,10 +1521,18 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
       document.getElementById('massingStatus').textContent = `Showing ideal zero-overhang stepped ${key.toUpperCase()} preview.`;
     };
 
+    const PARETO_WEIGHTS = {
+      compact: { label: 'Compact Tower', wComp: 1.5, wVert: 1.5, wOh: 3.5, wSun: 0.2, wSetback: 0.4 },
+      solar:   { label: 'Solar Terrace', wComp: 0.4, wVert: 0.8, wOh: 2.5, wSun: 1.8, wSetback: 1.4 },
+      wind:    { label: 'Ventilated Slab', wComp: 0.3, wVert: 0.6, wOh: 2.0, wSun: 0.6, wSetback: 0.6 }
+    };
+
     window.runMassing3DWasm = async () => {
       const key = document.getElementById('massingPreset').value;
+      const archKey = document.getElementById('massingArchetype') ? document.getElementById('massingArchetype').value : 'compact';
+      const w = PARETO_WEIGHTS[archKey] || PARETO_WEIGHTS.compact;
       const status = document.getElementById('massingStatus');
-      status.textContent = `Compiling & running ${key.toUpperCase()} 3D volumetric massing QAOA in WASM...`;
+      status.textContent = `Compiling & running ${key.toUpperCase()} [${w.label}] Pareto QAOA in WASM...`;
       const code = `namespace Hyquan.MassingLive {
     open Microsoft.Quantum.Arrays;
     open Microsoft.Quantum.Convert;
@@ -1547,6 +1560,11 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         let levels = ${MASSING_LEVELS[key]};
         let targets = ${key === '3l4' ? '[4, 3, 2]' : '[5, 3]'};
         let edges = ${key === '3l4' ? '[(0,1),(1,2),(2,3),(0,2)]' : '[(0,1),(0,2),(0,3),(0,4),(0,5),(0,6),(1,2),(2,3),(3,4),(4,5),(5,6),(6,1)]'};
+        let wComp = ${w.wComp.toFixed(1)};
+        let wVert = ${w.wVert.toFixed(1)};
+        let wOh = ${w.wOh.toFixed(1)};
+        let wSun = ${w.wSun.toFixed(1)};
+        let wSetback = ${w.wSetback.toFixed(1)};
         use qs = Qubit[n * levels];
         for z in 0 .. levels - 1 { PrepDicke(qs[z * n .. z * n + n - 1], targets[z]); }
         let gammas = [-0.25, -0.50];
@@ -1555,12 +1573,21 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
             let g = gammas[layer]; let b = betas[layer];
             for z in 0 .. levels - 1 {
                 let off = z * n;
-                for (u, v) in edges { Rz(0.25 * g, qs[off + u]); Rz(0.25 * g, qs[off + v]); Rzz(-0.25 * g, qs[off + u], qs[off + v]); }
+                for (u, v) in edges {
+                    Rz(0.5 * g * wComp, qs[off + u]);
+                    Rz(0.5 * g * wComp, qs[off + v]);
+                    Rzz(-0.5 * g * wComp, qs[off + u], qs[off + v]);
+                }
+                for i in 1 .. n - 1 {
+                    Rz(-g * (0.2 * wSun - wSetback * IntAsDouble(z)), qs[off + i]);
+                }
             }
             for z in 0 .. levels - 2 {
                 let lo = z * n; let hi = (z + 1) * n;
                 for i in 0 .. n - 1 {
-                    Rz(1.0 * g, qs[lo + i]); Rz(-0.5 * g, qs[hi + i]); Rzz(-1.0 * g, qs[lo + i], qs[hi + i]);
+                    Rz(0.5 * g * (wVert + wOh), qs[lo + i]);
+                    Rz(0.5 * g * (wVert - wOh), qs[hi + i]);
+                    Rzz(-0.5 * g * (wVert + wOh), qs[lo + i], qs[hi + i]);
                 }
             }
             for z in 0 .. levels - 1 {
