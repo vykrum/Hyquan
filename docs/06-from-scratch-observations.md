@@ -100,8 +100,11 @@ Real **Azure Quantum Resource Estimator** runs from the VS Code **Microsoft Quan
 | **`EstimateBaseSelectorArithmetic100()` (`M=100, K=5`, `O(w)` bounds, 1 iter)** | `35` | **`63.75 %`** | **`197,390`** | **`8 ms`** | `26,500,000` |
 | **`EstimateBaseSelectorLarge()` (`M=128, K=6`, 1 iter)** | `42` | **`59.17 %`** | **`212,690`** | **`8 ms`** | `32,166,667` |
 | `SampleRingBaseSelector()` (`M=12, K=4`, 4-edge ring, 3 iters) | `16` | `84.81 %` | `403,268` | `968 ms` | `15,588,236` |
+| **`EstimateBaseSelectorArithmeticGap16()` (`M=12, K=4`, `O(w)` gap, 1 iter)** | `16` | `83.21 %` | **`259,970`** | **`32 ms`** (**~10× faster/iter**) | `16,166,667` |
 | `SampleMultiRoomPartition7()` (7 cells, 4 rooms, p=2) | `14` | `93.16 %` | `309,150` | `41 ms` | `7,833,334` |
 | **`SampleMultiRoomPartition7Optimized()` (core-fixed, ancilla-free, p=2)** | **`12`** | `98.49 %` | `560,230` | **`1 ms`** (**41× faster**) | `7,954,546` |
+| **`SampleVerticalCoreAlignment7()` (`L0 ↔ L1`, 2-layer XY, p=2)** | `14` | `96.92 %` | `460,356` | **`11 ms`** | `8,076,924` |
+| **`SampleCourtyardPlacement19()` (max-cut court, XY, p=2)** | `19` | `90.92 %` | **`267,660`** | **`20 ms`** | `9,000,000` |
 
 **Key Resource Estimator takeaways:**
 1. **XY-mixer pays off even more physically than analytically:** Cutting `ApplyAreaPenalty`'s all-to-all `Rzz` gates dropped physical qubits **4.95×** (`1.96M → 395k`) and reduced T-factory share from `95.69%` to `72.94%` (trading parallel T-factories for serial runtime `78 ms → 611 ms`).
