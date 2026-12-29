@@ -93,6 +93,17 @@ namespace Hyquan.Quantum {
         }
     }
 
+    function ComputeCellDegrees(cellsPerLevel : Int, edges : (Int, Int)[]) : Int[] {
+        mutable deg = [0, size = cellsPerLevel];
+        for (u, v) in edges {
+            if u < cellsPerLevel and v < cellsPerLevel {
+                deg w/= u <- deg[u] + 1;
+                deg w/= v <- deg[v] + 1;
+            }
+        }
+        return deg;
+    }
+
     operation ApplySkyViewBias(
         qs : Qubit[],
         edges : (Int, Int)[],
@@ -101,13 +112,7 @@ namespace Hyquan.Quantum {
         gamma : Double,
         skyWeight : Double
     ) : Unit is Adj + Ctl {
-        mutable deg = [0, size = cellsPerLevel];
-        for (u, v) in edges {
-            if u < cellsPerLevel and v < cellsPerLevel {
-                deg w/= u <- deg[u] + 1;
-                deg w/= v <- deg[v] + 1;
-            }
-        }
+        let deg = ComputeCellDegrees(cellsPerLevel, edges);
         for z in 0 .. levels - 1 {
             let off = z * cellsPerLevel;
             let elevBoost = 1.0 + 0.35 * IntAsDouble(z);
