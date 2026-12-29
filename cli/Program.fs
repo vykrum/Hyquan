@@ -988,6 +988,22 @@ let private writeSvg (path: string) (outputs: LevelOutput[]) (levelPolys: ((int 
 
 [<EntryPoint>]
 let main argv =
+    let mutable patchIn : string option = None
+    let mutable patchOut : string option = None
+    let mutable pi = 0
+    while pi < argv.Length do
+        if argv.[pi] = "--patch-in" && pi + 1 < argv.Length then
+            patchIn <- Some argv.[pi + 1]
+            pi <- pi + 2
+        elif argv.[pi] = "--patch-out" && pi + 1 < argv.Length then
+            patchOut <- Some argv.[pi + 1]
+            pi <- pi + 2
+        else
+            pi <- pi + 1
+    match patchIn, patchOut with
+    | Some inFile, Some outFile -> Hyquan.Cli.PatchHandoff.runFiles inFile outFile
+    | Some inFile, None -> Hyquan.Cli.PatchHandoff.runFiles inFile (inFile.Replace(".json", ".response.json"))
+    | _ ->
     let defaultSpec = "L0(Q=VRCCEE/L=0/W=30/H=30/O=-16,-16,16,-16,16,16,-16,16/I=1,-1,3,-1,3,1,1,1)(1/12/Foyer)(1.1/12/Living)(1.1.1/14/Dining)(1.1.1.1/12/Kitchen)(1.1.1.2/10/Bed-1)(1.1.1.3/10/Bed-2)(1.2/10/Study)"
     let emitJson = argv |> Array.exists (fun a -> a = "--json")
     let mutable svgPath : string option = None

@@ -1063,3 +1063,29 @@ let ``CirculationAndCore all-pairs distances and eccentricities identify center 
     Assert.Equal(1, ecc.[0])
     for i = 1 to 6 do
         Assert.Equal(2, ecc.[i])
+
+[<Fact>]
+let ``PatchHandoff sample request and response satisfy monotonic gatekeeper contract`` () =
+    let reqPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(__SOURCE_DIRECTORY__, "..", "samples", "sample_patch_request.json"))
+    let respPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(__SOURCE_DIRECTORY__, "..", "samples", "sample_patch_response.json"))
+    Assert.True(System.IO.File.Exists(reqPath))
+    Assert.True(System.IO.File.Exists(respPath))
+
+    use reqDoc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(reqPath))
+    use respDoc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(respPath))
+    let r = respDoc.RootElement
+    Assert.True(r.GetProperty("accepted").GetBoolean())
+    let b = r.GetProperty("metricsBefore")
+    let a = r.GetProperty("metricsAfter")
+    Assert.True(a.GetProperty("allConnected").GetBoolean())
+    Assert.Equal(a.GetProperty("linksTotal").GetInt32(), a.GetProperty("linksMet").GetInt32())
+    Assert.True(a.GetProperty("internalBoundaryEdges").GetInt32() < b.GetProperty("internalBoundaryEdges").GetInt32())
+    Assert.True(a.GetProperty("tailCells").GetInt32() <= b.GetProperty("tailCells").GetInt32())
+
+    // Exact area preservation: every room keeps its identical cell count across hand-off
+    let countByRoom (el: System.Text.Json.JsonElement) =
+        el.GetProperty("cells").EnumerateArray()
+        |> Seq.countBy (fun c -> c.GetProperty("roomId").GetInt32())
+        |> Seq.sortBy fst
+        |> Seq.toArray
+    Assert.Equal<(int * int)[]>(countByRoom reqDoc.RootElement, countByRoom r)

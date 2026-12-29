@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "1.0",
+  "patchId": "L0-frontier-01",
+  "engine": "Hyquan.Cli PatchHandoff (exact-area frontier swap / QAOA mirror)",
+  "orientation": "VR",
+  "accepted": true,
+  "reason": "Accepted: internal boundary edges 10 -\u003E 7, tails 2 -\u003E 0 (exact areas, connectivity, and 2/2 links preserved).",
+  "metricsBefore": {
+    "internalBoundaryEdges": 10,
+    "tailCells": 2,
+    "linksMet": 2,
+    "linksTotal": 2,
+    "allConnected": false
+  },
+  "metricsAfter": {
+    "internalBoundaryEdges": 7,
+    "tailCells": 0,
+    "linksMet": 2,
+    "linksTotal": 2,
+    "allConnected": true
+  },
+  "cells": [
+    {
+      "x": 0,
+      "y": 0,
+      "roomId": 0,
+      "frozen": false
+    },
+    {
+      "x": 2,
+      "y": 0,
+      "roomId": 2,
+      "frozen": false
+    },
+    {
+      "x": 1,
+      "y": 2,
+      "roomId": 0,
+      "frozen": false
+    },
+    {
+      "x": -1,
+      "y": 2,
+      "roomId": 0,
+      "frozen": false
+    },
+    {
+      "x": -2,
+      "y": 0,
+      "roomId": 1,
+      "frozen": false
+    },
+    {
+      "x": -1,
+      "y": -2,
+      "roomId": 1,
+      "frozen": false
+    },
+    {
+      "x": 1,
+      "y": -2,
+      "roomId": 2,
+      "frozen": false
+    }
+  ]
+}
