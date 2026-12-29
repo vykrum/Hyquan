@@ -1,5 +1,7 @@
 # Hyquan
 
+**Live Demo (Zero-Install Web App + Q# WASM Runner):** [https://vykrum.github.io/Hyquan/](https://vykrum.github.io/Hyquan/)
+
 Pure Q# exploration of quantum-native discrete spatial algorithms inspired by `Hywe` (with zero external package dependencies):
 - **`src/Axioms.qs`:** Replicated fixed classical axioms from `Hywe.Core` (`Q24` sequences, 6-neighbor offsets, and lattice parity validation/snapping).
 - **`src/Primitives.qs`:** Reusable Q# control and uncomputation helpers (`ApplyOnInt`).
@@ -30,7 +32,7 @@ Pure Q# exploration of quantum-native discrete spatial algorithms inspired by `H
 
 ## Running & Testing
 
-- **Zero-Install Web App (`https://vykrum.github.io/Hyquan/`, `docs/index.html`):**
+- **Zero-Install Web App ([https://vykrum.github.io/Hyquan/](https://vykrum.github.io/Hyquan/), `docs/index.html`):**
   - **Layout Studio (SVG):** Exact `VR` + `HR` irregular Hygrid hexagon layout generator from Hywe syntax, with an optional **`Use live Q# WASM (≤3 children)`** toggle driving child-seed angles from real `SampleMultiRoomPartition7Compact()` shots.
   - **Live Q# (WASM):** Compiles, simulates, and runs **real Azure Quantum Resource Estimation** directly in the browser via Microsoft's official `qsharp-lang@1.35.0` WASM bundle (zero Python, zero Node, zero server).
   - **Q# Circuits & RE Results:** Full summary of verified runs and Resource Estimator benchmarks (**16 real RE runs** logged).
