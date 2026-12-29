@@ -444,11 +444,14 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         }
         return false;
       };
-      const grow = (id, target) => {
+      const grow = (id, target, reserved) => {
         const list = cells[id], os = own[id];
         let stuck = false;
         while (list.length < target && !stuck) {
-          let best = null, bestScore = -1e9;
+          let sx = 0, sy = 0;
+          for (const [rx, ry] of list) { sx += rx; sy += ry; }
+          const cx0 = sx / Math.max(1, list.length), cy0 = sy / Math.max(1, list.length);
+          let best = null, bestScore = -1e12;
           for (const [cx, cy] of list) {
             for (const [dx, dy] of offsets) {
               const nx = cx + dx, ny = cy + dy, nk = key(nx, ny);
@@ -459,7 +462,9 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
                   if (os.has(ak)) on++;
                   else if (occ.has(ak)) ot++;
                 }
-                const sc = on * 10 - ot;
+                const dxc = nx - cx0, dyc = ny - cy0;
+                const resPen = (reserved && reserved.has(nk)) ? 12.0 : 0.0;
+                const sc = on * 10 - ot - (dxc * dxc + dyc * dyc) * 0.05 - resPen;
                 if (best === null || sc > bestScore || (sc === bestScore && (nx < best[0] || (nx === best[0] && ny < best[1])))) {
                   bestScore = sc; best = [nx, ny];
                 }
@@ -493,10 +498,36 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         }
       }
 
+      // Precompute pending child counts for child-space reservation during Wave 1
+      const pendingChildren = new Map();
+      for (const g of blk.tree) {
+        if (g.length >= 2) pendingChildren.set(g[0].id, (pendingChildren.get(g[0].id) || 0) + (g.length - 1));
+      }
+      const coreTarget = id => {
+        const t = targets[id];
+        const minC = (pendingChildren.get(id) || 0) > 0 ? 3 : 2;
+        return Math.min(t, Math.max(minC, Math.ceil(t * 0.45)));
+      };
+      const buildReserved = activeId => {
+        const res = new Set();
+        for (const [pid, cnt] of pendingChildren.entries()) {
+          if (cnt > 0 && pid !== activeId && cells[pid]) {
+            for (const [px, py] of cells[pid]) {
+              for (const [dx, dy] of offsets) {
+                const nx = px + dx, ny = py + dy, nk = key(nx, ny);
+                if (allowed(nx, ny) && !occ.has(nk)) res.add(nk);
+              }
+            }
+          }
+        }
+        return res;
+      };
+
+      // Wave 1: seed all rooms & grow to compact core (reserving frontiers for pending children)
       if (blk.tree.length > 0 && blk.tree[0].length > 0) {
         const root = blk.tree[0][0];
         addCell(root.id, anchor[0], anchor[1]);
-        grow(root.id, targets[root.id]);
+        grow(root.id, coreTarget(root.id), null);
       }
 
       for (const g of blk.tree) {
@@ -523,13 +554,33 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
             if (!used.has(ck) && addCell(children[ci].id, cand[0], cand[1])) { used.add(ck); break; }
           }
         }
-        const maxT = Math.max(...children.map(c => targets[c.id]));
-        for (let s = 1; s <= maxT; s++) {
+        pendingChildren.set(parent.id, 0);
+        const maxCore = Math.max(...children.map(c => coreTarget(c.id)));
+        for (let s = 1; s <= maxCore; s++) {
           for (const c of children) {
-            if (cells[c.id].length > 0 && cells[c.id].length < Math.min(s, targets[c.id])) {
-              grow(c.id, Math.min(s, targets[c.id]));
+            const t = Math.min(s, coreTarget(c.id));
+            if (cells[c.id].length > 0 && cells[c.id].length < t) {
+              grow(c.id, t, buildReserved(c.id));
             }
           }
+        }
+      }
+
+      // Wave 2: balanced full fill (lowest fill ratio first)
+      let grewW2 = true;
+      while (grewW2) {
+        grewW2 = false;
+        const needy = order
+          .filter(id => cells[id].length > 0 && cells[id].length < targets[id])
+          .sort((a, b) => {
+            const ra = cells[a].length / Math.max(1, targets[a]);
+            const rb = cells[b].length / Math.max(1, targets[b]);
+            return ra !== rb ? ra - rb : a.localeCompare(b);
+          });
+        for (const id of needy) {
+          const bef = cells[id].length;
+          grow(id, bef + 1, null);
+          if (cells[id].length > bef) grewW2 = true;
         }
       }
 
@@ -603,24 +654,42 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
           }
         }
       }
-      // Pass B: eliminate protruding 1-neighbor tails while preserving connectivity & parent-child links
-      for (let pass = 0; pass < 8; pass++) {
+      // Pass B: area-guarded elimination of protruding 1-neighbor tails AND thin 2-neighbor bridges/lobes
+      const minCells = rIdx => Math.max(3, Math.ceil(targets[order[rIdx]] * 0.75));
+      const maxCells = rIdx => Math.floor(targets[order[rIdx]] * 1.25) + 1;
+      for (let pass = 0; pass < 24; pass++) {
         let moved = false;
         for (let fi = 0; fi < order.length; fi++) {
-          const fid = order[fi], fOwn = own[fid];
+          const fid = order[fi], fOwn = own[fid], fMin = minCells(fi);
           const snap = cells[fid].slice();
           for (const [cx, cy] of snap) {
-            if (fOwn.size <= 2) continue;
+            if (fOwn.size <= fMin) continue;
             const ck = key(cx, cy);
             let on = 0; const oth = new Map();
             for (const [dx, dy] of offsets) {
               const o = ownerPre.get(key(cx + dx, cy + dy));
               if (o !== undefined) { if (o === fi) on++; else oth.set(o, (oth.get(o) || 0) + 1); }
             }
-            if (on <= 1 && oth.size > 0) {
-              let ti = -1, tc = -1;
-              for (const [r, c] of oth.entries()) if (c > tc || (c === tc && r < ti)) { tc = c; ti = r; }
-              if (tc >= 2 && tc > on && isConnWithout(fOwn, ck)) {
+            if (on <= 2 && oth.size > 0) {
+              const fromRatio = fOwn.size / Math.max(1, targets[fid]);
+              const cands = [...oth.entries()]
+                .filter(([r, c]) => {
+                  const tid = order[r], tSz = own[tid].size, tTgt = targets[tid];
+                  const toRatio = tSz / Math.max(1, tTgt);
+                  return tSz < maxCells(r) && (
+                    (on <= 1 && c >= 2)
+                    || (on === 2 && c >= 3)
+                    || (on <= 2 && c >= 2 && fromRatio > toRatio + 0.25 && tSz < tTgt)
+                  );
+                })
+                .sort((a, b) => {
+                  if (b[1] !== a[1]) return b[1] - a[1];
+                  const ra = own[order[a[0]]].size / Math.max(1, targets[order[a[0]]]);
+                  const rb = own[order[b[0]]].size / Math.max(1, targets[order[b[0]]]);
+                  return ra !== rb ? ra - rb : a[0] - b[0];
+                });
+              for (const [ti] of cands) {
+                if (!isConnWithout(fOwn, ck)) break;
                 const tid = order[ti], tOwn = own[tid];
                 const touching = [...treeAdj[fi]].filter(o => o !== ti && setsTouch(fOwn, own[order[o]]));
                 fOwn.delete(ck); tOwn.add(ck);
@@ -629,6 +698,7 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
                   cells[fid] = cells[fid].filter(p => !(p[0] === cx && p[1] === cy));
                   cells[tid].push([cx, cy]);
                   moved = true;
+                  break;
                 } else {
                   tOwn.delete(ck); fOwn.add(ck);
                 }
@@ -637,6 +707,63 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
           }
         }
         if (!moved) break;
+      }
+      // Pass C: area-preserving pairwise frontier swaps to eliminate narrow bridges/snakes & reduce internal perimeter
+      const countSameNbrs = (x, y, rIdx) => {
+        let cnt = 0;
+        for (const [dx, dy] of offsets) if (ownerPre.get(key(x + dx, y + dy)) === rIdx) cnt++;
+        return cnt;
+      };
+      for (let sp = 0; sp < 16; sp++) {
+        let swapped = false;
+        for (let ai = 0; ai < order.length; ai++) {
+          const aid = order[ai], aOwn = own[aid];
+          const aSnap = cells[aid].slice();
+          for (const [ax, ay] of aSnap) {
+            const ak = key(ax, ay);
+            if (ownerPre.get(ak) !== ai) continue;
+            const aOwnNbrs = countSameNbrs(ax, ay, ai);
+            const adjRooms = new Set();
+            for (const [dx, dy] of offsets) {
+              const o = ownerPre.get(key(ax + dx, ay + dy));
+              if (o !== undefined && o > ai) adjRooms.add(o);
+            }
+            for (const bi of adjRooms) {
+              const bid = order[bi], bOwn = own[bid];
+              const caToB = countSameNbrs(ax, ay, bi);
+              let bestGain = 0, bestCb = null;
+              for (const [bx, by] of cells[bid]) {
+                const cbToA = countSameNbrs(bx, by, ai);
+                if (cbToA <= 0) continue;
+                const bOwnNbrs = countSameNbrs(bx, by, bi);
+                const isAdj = offsets.some(([dx, dy]) => ax + dx === bx && ay + dy === by);
+                const gain = (caToB + cbToA - (isAdj ? 2 : 0)) - (aOwnNbrs + bOwnNbrs);
+                if (gain > bestGain) { bestGain = gain; bestCb = [bx, by]; }
+              }
+              if (bestCb && bestGain > 0) {
+                const [bx, by] = bestCb, bk = key(bx, by);
+                const touchA = [...treeAdj[ai]].filter(o => o !== bi && setsTouch(aOwn, own[order[o]]));
+                const touchB = [...treeAdj[bi]].filter(o => o !== ai && setsTouch(bOwn, own[order[o]]));
+                aOwn.delete(ak); bOwn.delete(bk); aOwn.add(bk); bOwn.add(ak);
+                const ok = isConnWithout(aOwn, null) && isConnWithout(bOwn, null)
+                  && touchA.every(o => setsTouch(aOwn, own[order[o]]))
+                  && touchB.every(o => setsTouch(bOwn, own[order[o]]));
+                if (ok) {
+                  ownerPre.set(ak, bi); ownerPre.set(bk, ai);
+                  cells[aid] = cells[aid].filter(p => !(p[0] === ax && p[1] === ay));
+                  cells[aid].push([bx, by]);
+                  cells[bid] = cells[bid].filter(p => !(p[0] === bx && p[1] === by));
+                  cells[bid].push([ax, ay]);
+                  swapped = true;
+                  break;
+                } else {
+                  aOwn.delete(bk); bOwn.delete(ak); aOwn.add(ak); bOwn.add(bk);
+                }
+              }
+            }
+          }
+        }
+        if (!swapped) break;
       }
 
       // Metrics

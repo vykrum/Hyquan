@@ -471,4 +471,86 @@ namespace Hyquan.Quantum {
         let ring = [(0, 1), (1, 2), (2, 3), (0, 3)];
         return RunAdjacencyGraphBaseSelectorGrover(4, 4, 12, 2, ring, 4, 3);
     }
+
+    // --- Child-Space Reservation Mask inside Grover Oracle ---
+
+    /// Computes `flag = 1` iff `reg` is NOT in `reservedSlots` (self-contained phase-safe helper).
+    operation MarkSlotNotReserved(
+        reg : Qubit[],
+        reservedSlots : Int[],
+        flag : Qubit
+    ) : Unit is Adj + Ctl {
+        X(flag);
+        for slot in reservedSlots {
+            ApplyOnInt(slot, X, reg, flag);
+        }
+    }
+
+    /// Phase oracle combining:
+    ///   1. O(w) arithmetic bounds checking (`ApplyLessThanConst`)
+    ///   2. O(K^2 * w) distinctness checks (`ApplyRegistersDistinct`)
+    ///   3. Child-space reservation mask (`reservedSlots`) so Grover never selects slots reserved
+    ///      for pending sibling branches.
+    operation ApplyReservedArithmeticBaseOracle(
+        regs : Qubit[][],
+        boundarySize : Int,
+        reservedSlots : Int[]
+    ) : Unit is Adj + Ctl {
+        let k = Length(regs);
+        let numPairs = (k * (k - 1)) / 2;
+        use inBoundsFlags = Qubit[k];
+        use unreservedFlags = Qubit[k];
+        use pairFlags = Qubit[numPairs];
+        use phaseTarget = Qubit();
+
+        within {
+            for i in 0 .. k - 1 {
+                ApplyLessThanConst(regs[i], boundarySize, inBoundsFlags[i]);
+                MarkSlotNotReserved(regs[i], reservedSlots, unreservedFlags[i]);
+            }
+            for i in 0 .. k - 1 {
+                for j in i + 1 .. k - 1 {
+                    let p = i * k - (i * (i + 1)) / 2 + (j - i - 1);
+                    ApplyRegistersDistinct(regs[i], regs[j], pairFlags[p]);
+                }
+            }
+            X(phaseTarget);
+            H(phaseTarget);
+        } apply {
+            Controlled X(inBoundsFlags + unreservedFlags + pairFlags, phaseTarget);
+        }
+    }
+
+    /// Runs Grover search for distinct in-bounds child base indices strictly avoiding `reservedSlots`.
+    operation RunReservedBaseSelectorGrover(
+        numBases : Int,
+        indexBits : Int,
+        boundarySize : Int,
+        reservedSlots : Int[],
+        iterations : Int
+    ) : Int[] {
+        let totalQubits = numBases * indexBits;
+        use allQubits = Qubit[totalQubits];
+        let regs = Chunks(indexBits, allQubits);
+
+        ApplyToEachCA(H, allQubits);
+        for _ in 1 .. iterations {
+            ApplyReservedArithmeticBaseOracle(regs, boundarySize, reservedSlots);
+            ApplyBaseGroverDiffusion(allQubits);
+        }
+
+        mutable chosen = [];
+        for reg in regs {
+            let bits = MResetEachZ(reg);
+            chosen += [ResultArrayAsInt(bits)];
+        }
+        return chosen;
+    }
+
+    /// Local runnable prototype (12 qubits): selects 3 distinct child seeds on M=13 boundary
+    /// while avoiding reserved slots [1, 5, 9] held open for pending child branches.
+    /// Uses 1 Grover iteration: P(10,3)/4096 = 720/4096 (17.6%) -> 92.6% valid probability.
+    operation SampleReservedBaseSelectorSmall() : Int[] {
+        return RunReservedBaseSelectorGrover(3, 4, 13, [1, 5, 9], 1);
+    }
 }

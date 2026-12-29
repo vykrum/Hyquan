@@ -229,4 +229,87 @@ namespace Hyquan.Quantum {
         let selectedRing = DecodePointySelection(ringPatch, bits);
         return coreCoords + selectedRing;
     }
+
+    // --- Boundary Wall-Support Bias (O=/I= flush packing directly in the QAOA Hamiltonian) ---
+
+    /// Applies zero-ancilla single-qubit Z rotations rewarding cells adjacent to an O=/I= boundary wall:
+    ///   -wallWeight * sum_i wallCounts[i] * x_i
+    /// where x_i = (1 - Z_i) / 2. Suppresses empty 1-cell boundary pockets by making wall-adjacent
+    /// cells energetically favorable in the QAOA cost Hamiltonian.
+    operation ApplyBoundaryWallBias(
+        qs : Qubit[],
+        wallCounts : Int[],
+        gamma : Double,
+        wallWeight : Double
+    ) : Unit is Adj + Ctl {
+        for i in 0 .. Length(qs) - 1 {
+            if wallCounts[i] > 0 {
+                // -w * c * x_i = const + (w * c / 2) * Z_i
+                Rz(gamma * wallWeight * IntAsDouble(wallCounts[i]), qs[i]);
+            }
+        }
+    }
+
+    /// Runs a p-layer exact-area XY-mixer QAOA circuit with both internal compactness and
+    /// O=/I= boundary wall-support bias (zero extra ancillas).
+    operation RunUnboundCoxelBoundedXYQaoa(
+        edges : (Int, Int)[],
+        wallCounts : Int[],
+        numCells : Int,
+        target : Int,
+        gammas : Double[],
+        betas : Double[],
+        compactnessWeight : Double,
+        wallWeight : Double
+    ) : Result[] {
+        use qs = Qubit[numCells];
+        PrepareDickeState(qs, target);
+        for layer in 0 .. Length(gammas) - 1 {
+            ApplyCompactnessCost(qs, edges, gammas[layer], compactnessWeight);
+            ApplyBoundaryWallBias(qs, wallCounts, gammas[layer], wallWeight);
+            ApplyXYMixer(qs, edges, betas[layer]);
+        }
+        return MResetEachZ(qs);
+    }
+
+    /// Local runnable prototype: radius-2 pointy-top (VR) patch (19 qubits), target 12 hexels,
+    /// with ring-2 outer wall-support counts (3 wall edges per corner/edge cell) so QAOA packs flush.
+    operation SampleUnboundCoxelRadius2BoundedXY() : PointyCoord[] {
+        let patch = BuildPointyPatch(2);
+        let (coords, edges) = patch!;
+        // Compute missing lattice neighbors (boundary wall support) per cell in the patch.
+        let n = Length(coords);
+        mutable wallCounts = [];
+        for i in 0 .. n - 1 {
+            mutable deg = 0;
+            for (u, v) in edges {
+                if u == i or v == i {
+                    deg += 1;
+                }
+            }
+            wallCounts += [6 - deg];
+        }
+        let bits = RunUnboundCoxelBoundedXYQaoa(edges, wallCounts, n, 12, [-0.40, 0.80], [0.10, -0.10], 1.0, 0.5);
+        return DecodePointySelection(patch, bits);
+    }
+
+    /// Resource-estimation entry point: radius-4 pointy-top (VR) patch (61 qubits), target 50 hexels,
+    /// with boundary wall-support bias enabled (zero extra qubits vs SampleUnboundCoxel50XY).
+    operation EstimateUnboundCoxel50BoundedXY() : PointyCoord[] {
+        let patch = BuildPointyPatch(4);
+        let (coords, edges) = patch!;
+        let n = Length(coords);
+        mutable wallCounts = [];
+        for i in 0 .. n - 1 {
+            mutable deg = 0;
+            for (u, v) in edges {
+                if u == i or v == i {
+                    deg += 1;
+                }
+            }
+            wallCounts += [6 - deg];
+        }
+        let bits = RunUnboundCoxelBoundedXYQaoa(edges, wallCounts, n, 50, [-0.40, 0.80], [0.10, -0.10], 1.0, 0.5);
+        return DecodePointySelection(patch, bits);
+    }
 }

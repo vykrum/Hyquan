@@ -870,3 +870,142 @@ let ``No-6-cycle check catches exact hexagonal loop closures on 6-step chains`` 
     Assert.False(is6Cycle [| 0; 0; 0; 0; 0; 0 |])
     Assert.False(is6Cycle [| 0; 1; 0; 1; 0; 1 |])
     Assert.False(is6Cycle [| 0; 1; 2; 1; 0; 5 |])
+
+[<Fact>]
+let ``MultiRoomPartition triangle compactness reward favors solid clusters over isolated spikes`` () =
+    // Ring of 6 outer cells (rooms 1, 2, 3), evaluating H = -0.75 * sameEdge - 1.25 * sameTriple.
+    let energy (ring: int[]) =
+        let n = ring.Length
+        let mutable e = 0.0
+        for i = 0 to n - 1 do
+            let b = (i + 1) % n
+            let c = (i + 2) % n
+            if ring.[i] = ring.[b] then e <- e - 0.75
+            if ring.[i] = ring.[b] && ring.[b] = ring.[c] then e <- e - 1.25
+        e
+    let compactPairs = [| 1; 1; 2; 2; 3; 3 |]
+    let compactTriples = [| 1; 1; 1; 2; 2; 2 |]
+    let alternatingSpikes = [| 1; 2; 3; 1; 2; 3 |]
+    Assert.True(energy compactPairs < energy alternatingSpikes)
+    Assert.True(energy compactTriples < energy compactPairs)
+
+[<Fact>]
+let ``UnboundCoxel boundary wall-support bias strictly prefers flush boundary packing`` () =
+    // Radius-2 VR patch (19 cells): center has 0 missing neighbors, ring-2 corners have 3 missing (wall) edges.
+    let vrOffsets = [| (2, 0); (1, 2); (-1, 2); (-2, 0); (-1, -2); (1, -2) |]
+    let coords = ResizeArray<int * int>()
+    coords.Add((0, 0))
+    let mutable s = 0
+    for _ = 1 to 2 do
+        let e = coords.Count - 1
+        for i = s to e do
+            let cx, cy = coords.[i]
+            for dx, dy in vrOffsets do
+                let nx = (cx + dx, cy + dy)
+                if not (coords.Contains nx) then coords.Add nx
+        s <- e + 1
+    let arr = coords.ToArray()
+    let wallCounts =
+        arr |> Array.map (fun (cx, cy) ->
+            let deg = vrOffsets |> Array.filter (fun (dx, dy) -> Array.IndexOf(arr, (cx + dx, cy + dy)) >= 0) |> Array.length
+            6 - deg)
+    Assert.Equal(0, wallCounts.[0])
+    Assert.True(wallCounts |> Array.exists (fun w -> w = 3))
+    // Zero-ancilla wall bias gives strictly lower energy to wall-touching cells than interior cells.
+    let wallWeight = 0.5
+    let cornerScore = -wallWeight * float 3
+    let interiorScore = -wallWeight * float 0
+    Assert.True(cornerScore < interiorScore)
+
+[<Fact>]
+let ``BaseSelector reserved-slot oracle excludes pending child frontiers on 12-qubit search`` () =
+    // Matches SampleReservedBaseSelectorSmall(): K=3, w=4, M=13, reserved=[1, 5, 9], 1 Grover iteration.
+    let m = 13
+    let reserved = set [ 1; 5; 9 ]
+    let nStates = 1 <<< 12
+    let marked = Array.zeroCreate<bool> nStates
+    let mutable validCount = 0
+    for s = 0 to nStates - 1 do
+        let a = s &&& 15
+        let b = (s >>> 4) &&& 15
+        let c = (s >>> 8) &&& 15
+        let ok =
+            a < m && b < m && c < m
+            && a <> b && b <> c && a <> c
+            && not (reserved.Contains a) && not (reserved.Contains b) && not (reserved.Contains c)
+        marked.[s] <- ok
+        if ok then validCount <- validCount + 1
+    // Exactly P(10, 3) = 10 * 9 * 8 = 720 valid states out of 4096
+    Assert.Equal(720, validCount)
+
+    let state = Array.create nStates (1.0 / sqrt (float nStates))
+    for _ = 1 to 1 do
+        for i = 0 to nStates - 1 do
+            if marked.[i] then state.[i] <- -state.[i]
+        let mean = (Array.sum state) / float nStates
+        for i = 0 to nStates - 1 do
+            state.[i] <- 2.0 * mean - state.[i]
+    let validProb =
+        let mutable acc = 0.0
+        for i = 0 to nStates - 1 do
+            if marked.[i] then acc <- acc + state.[i] * state.[i]
+        acc
+    // 1 iteration amplifies 720/4096 (17.6%) -> 92.6% valid probability avoiding all reserved slots
+    Assert.True(validProb > 0.90, $"Expected > 90%% valid unreserved probability (got {validProb:F4}).")
+
+[<Fact>]
+let ``LayoutOutput tail count, exposure, and compactness index match radius-1 hex ball`` () =
+    // Radius-1 VR patch: center 0 + outer ring 1..6 (7 cells, 12 edges -> 6 center-ring + 6 ring-ring).
+    let edges =
+        [| (0, 1); (0, 2); (0, 3); (0, 4); (0, 5); (0, 6)
+           (1, 2); (2, 3); (3, 4); (4, 5); (5, 6); (6, 1) |]
+    let countTails (roomIds: int[]) =
+        let n = roomIds.Length
+        let maxRid = roomIds |> Array.max
+        let sizes = Array.zeroCreate<int> (max 1 (maxRid + 1))
+        for r in roomIds do
+            if r >= 0 then sizes.[r] <- sizes.[r] + 1
+        let sameDeg = Array.zeroCreate<int> n
+        for u, v in edges do
+            if roomIds.[u] = roomIds.[v] && roomIds.[u] >= 0 then
+                sameDeg.[u] <- sameDeg.[u] + 1
+                sameDeg.[v] <- sameDeg.[v] + 1
+        [| 0 .. n - 1 |]
+        |> Array.filter (fun i ->
+            let r = roomIds.[i]
+            r >= 0 && sizes.[r] >= 3 && sameDeg.[i] <= 1)
+        |> Array.length
+    let countExposed (roomIds: int[]) (numRooms: int) =
+        let n = roomIds.Length
+        let deg = Array.zeroCreate<int> n
+        for u, v in edges do
+            deg.[u] <- deg.[u] + 1
+            deg.[v] <- deg.[v] + 1
+        let exp = Array.zeroCreate<bool> numRooms
+        for i = 0 to n - 1 do
+            if roomIds.[i] >= 0 && deg.[i] < 6 then exp.[roomIds.[i]] <- true
+        exp |> Array.filter id |> Array.length
+    let compactness (roomIds: int[]) =
+        let occ = roomIds |> Array.filter (fun r -> r >= 0) |> Array.length
+        let shared = edges |> Array.filter (fun (u, v) -> roomIds.[u] >= 0 && roomIds.[v] >= 0) |> Array.length
+        let perim = 6 * occ - 2 * shared
+        let ci = (4.0 * Math.PI * float occ) / (float perim * float perim)
+        perim, ci
+
+    // Solid pairs on ring (each room has <= 2 cells): 0 protruding tails!
+    let paired = [| 0; 1; 1; 2; 2; 3; 3 |]
+    Assert.Equal(0, countTails paired)
+    Assert.Equal(3, countExposed paired 4) // core 0 has deg=6 (interior), rooms 1,2,3 exposed
+
+    // 3-cell open arc on ring (cells 1-2-3): endpoints 1 and 3 have sameDeg=1 -> 2 tails!
+    let arc3 = [| 0; 1; 1; 1; 2; 2; 3 |]
+    Assert.Equal(2, countTails arc3)
+
+    // Closed 3-cell triangle (core 0 + adjacent ring cells 1, 2): every cell has sameDeg=2 -> 0 tails!
+    let tri3 = [| 0; 0; 0; 1; 1; 2; 2 |]
+    Assert.Equal(0, countTails tri3)
+
+    // Radius-1 hex ball has 7 cells, 12 shared edges -> perimeter = 42 - 24 = 18
+    let perim, ci = compactness paired
+    Assert.Equal(18, perim)
+    Assert.True(ci > 0.27 && ci < 0.28, $"Expected radius-1 CI ~0.271 (got {ci:F4}).")

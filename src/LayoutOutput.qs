@@ -1,5 +1,7 @@
 namespace Hyquan.Quantum {
     open Microsoft.Quantum.Arrays;
+    open Microsoft.Quantum.Convert;
+    open Microsoft.Quantum.Math;
 
     /// Per-room geometric summary computed directly from a quantum layout assignment
     /// (equivalent to Coxel cell count and perimeter edge count without any Hywe.Core dependency).
@@ -109,5 +111,135 @@ namespace Hyquan.Quantum {
         let parentLinks = [(0, 1), (0, 2), (0, 3)];
         let linksMet = CheckRequiredLinks(roomIds, edges, parentLinks);
         return (summaries, adj, linksMet);
+    }
+
+    // --- Full Layout Quality Report (Tail Count, Exposure, Compactness Index) ---
+
+    /// Full quantitative report computed purely in Q# from a realized lattice partition.
+    newtype LayoutReport = (
+        Summaries : RoomSummary[],
+        Adjacency : Bool[][],
+        AllLinksMet : Bool,
+        TotalTailCells : Int,
+        ExposedRooms : Int,
+        TotalPerimeterEdges : Int,
+        CompactnessIndex : Double
+    );
+
+    /// Counts protruding 1-neighbor tail cells (`sameDeg <= 1`) belonging to rooms with >= 3 cells.
+    /// (A 1- or 2-cell room trivially has sameDeg <= 1 for every cell.)
+    function CountRoomTails(roomIds : Int[], edges : (Int, Int)[]) : Int {
+        let n = Length(roomIds);
+        mutable sameDeg = [0, size = n];
+        mutable maxRid = -1;
+        for r in roomIds {
+            if r > maxRid {
+                maxRid = r;
+            }
+        }
+        if maxRid < 0 {
+            return 0;
+        }
+        mutable roomSizes = [0, size = maxRid + 1];
+        for r in roomIds {
+            if r >= 0 {
+                roomSizes w/= r <- roomSizes[r] + 1;
+            }
+        }
+        for (u, v) in edges {
+            if u < n and v < n and roomIds[u] == roomIds[v] and roomIds[u] >= 0 {
+                sameDeg w/= u <- sameDeg[u] + 1;
+                sameDeg w/= v <- sameDeg[v] + 1;
+            }
+        }
+        mutable tails = 0;
+        for i in 0 .. n - 1 {
+            let r = roomIds[i];
+            if r >= 0 and roomSizes[r] >= 3 and sameDeg[i] <= 1 {
+                tails += 1;
+            }
+        }
+        return tails;
+    }
+
+    /// Counts how many distinct rooms contain at least one exterior cell (lattice degree < 6).
+    function CountExposedRooms(roomIds : Int[], edges : (Int, Int)[], numRooms : Int) : Int {
+        let n = Length(roomIds);
+        mutable deg = [0, size = n];
+        for (u, v) in edges {
+            if u < n and v < n {
+                deg w/= u <- deg[u] + 1;
+                deg w/= v <- deg[v] + 1;
+            }
+        }
+        mutable exposed = [false, size = numRooms];
+        for i in 0 .. n - 1 {
+            let r = roomIds[i];
+            if r >= 0 and r < numRooms and deg[i] < 6 {
+                exposed w/= r <- true;
+            }
+        }
+        mutable count = 0;
+        for flag in exposed {
+            if flag {
+                count += 1;
+            }
+        }
+        return count;
+    }
+
+    /// Computes total outer perimeter edges across the occupied patch and isoperimetric compactness
+    /// ratio `4 * pi * totalCells / totalPerimeter^2` (higher = rounder, fewer tails/lobes).
+    function ComputeCompactnessMetrics(roomIds : Int[], edges : (Int, Int)[]) : (Int, Double) {
+        let n = Length(roomIds);
+        mutable occupied = 0;
+        mutable sharedEdges = 0;
+        for r in roomIds {
+            if r >= 0 {
+                occupied += 1;
+            }
+        }
+        for (u, v) in edges {
+            if u < n and v < n and roomIds[u] >= 0 and roomIds[v] >= 0 {
+                sharedEdges += 1;
+            }
+        }
+        let perim = 6 * occupied - 2 * sharedEdges;
+        if occupied == 0 or perim <= 0 {
+            return (perim, 0.0);
+        }
+        let p = IntAsDouble(perim);
+        let ci = (4.0 * PI() * IntAsDouble(occupied)) / (p * p);
+        return (perim, ci);
+    }
+
+    /// Builds a complete pure-Q# LayoutReport from any realized lattice partition.
+    function BuildFullLayoutReport(
+        roomIds : Int[],
+        edges : (Int, Int)[],
+        numRooms : Int,
+        requiredLinks : (Int, Int)[]
+    ) : LayoutReport {
+        let summaries = SummarizeRooms(roomIds, edges, numRooms);
+        let adj = ComputeRoomAdjacency(roomIds, edges, numRooms);
+        let linksMet = CheckRequiredLinks(roomIds, edges, requiredLinks);
+        let tails = CountRoomTails(roomIds, edges);
+        let exposed = CountExposedRooms(roomIds, edges, numRooms);
+        let (perim, ci) = ComputeCompactnessMetrics(roomIds, edges);
+        return LayoutReport(summaries, adj, linksMet, tails, exposed, perim, ci);
+    }
+
+    /// End-to-end runnable Q# layout report using the anti-tail triangle-compactness QAOA circuit
+    /// (`SampleMultiRoomPartition7Compact`). Run directly in VS Code QDK via CodeLens.
+    operation SampleCompactMultiRoomLayoutSummary() : LayoutReport {
+        let patch = BuildPointyPatch(1);
+        let (_, edges) = patch!;
+        let assignments = SampleMultiRoomPartition7Compact();
+        mutable roomIds = [];
+        for (_, rid) in assignments {
+            roomIds += [rid];
+        }
+        let parentLinks = [(0, 1), (0, 2), (0, 3)];
+        return BuildFullLayoutReport(roomIds, edges, 4, parentLinks);
     }
 }

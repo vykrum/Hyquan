@@ -204,4 +204,91 @@ namespace Hyquan.Quantum {
         }
         return result;
     }
+
+    // --- Anti-Tail Triangle Compactness Bias (suppresses 1-neighbor tails & narrow ribbons in QAOA) ---
+
+    /// Applies a 2-edge compactness reward on a triple of adjacent 2-qubit room registers `(a, b, c)`:
+    /// rewards when all three cells share the same room assignment, favoring thick triangular clusters
+    /// over protruding 1-neighbor tails and thin 2-neighbor bridges directly in the QAOA Hamiltonian.
+    operation ApplyTriangleCompactnessReward(
+        cellA : Qubit[],
+        cellB : Qubit[],
+        cellC : Qubit[],
+        gamma : Double,
+        weight : Double
+    ) : Unit is Adj + Ctl {
+        use eqAB = Qubit[2];
+        use eqBC = Qubit[2];
+        within {
+            CNOT(cellA[0], eqAB[0]);
+            CNOT(cellB[0], eqAB[0]);
+            CNOT(cellA[1], eqAB[1]);
+            CNOT(cellB[1], eqAB[1]);
+            X(eqAB[0]);
+            X(eqAB[1]);
+
+            CNOT(cellB[0], eqBC[0]);
+            CNOT(cellC[0], eqBC[0]);
+            CNOT(cellB[1], eqBC[1]);
+            CNOT(cellC[1], eqBC[1]);
+            X(eqBC[0]);
+            X(eqBC[1]);
+        } apply {
+            // Reward when cellA == cellB == cellC (eqAB == |11⟩ and eqBC == |11⟩).
+            Controlled R1([eqAB[0], eqAB[1], eqBC[0]], (gamma * weight, eqBC[1]));
+        }
+    }
+
+    /// Compact, anti-tail radius-1 multi-room partition (12 logical qubits + 4 reused ancillas):
+    /// Fixes center cell 0 as Parent/Core (|00⟩) and runs QAOA with:
+    ///   1. Pairwise same-room Rzz compactness on outer-ring edges
+    ///   2. 3-cell triangle compactness reward over (0, u, v) core-to-ring triples (via eq-match on u==v
+    ///      plus Rzz favoring solid 2-wide lobes over isolated single-cell spikes)
+    ///   3. Exposure bias favoring child rooms on the exterior ring
+    operation SampleMultiRoomPartition7Compact() : (PointyCoord, Int)[] {
+        let patch = BuildPointyPatch(1);
+        let (coords, edges) = patch!;
+        let outerCount = Length(coords) - 1; // 6 ring cells * 2 qubits = 12 qubits
+        use qs = Qubit[2 * outerCount];
+        let outerCells = Chunks(2, qs);
+        ApplyToEachCA(H, qs);
+
+        let gammas = [0.80, 0.25];
+        let betas = [0.75, 0.55];
+        for layer in 0 .. Length(gammas) - 1 {
+            let gamma = gammas[layer];
+            let beta = betas[layer];
+
+            // 1. Pairwise same-room compactness (ancilla-free Rzz).
+            for (u, v) in edges {
+                if u >= 1 and v >= 1 {
+                    ApplySameRoomRewardShallow(outerCells[u - 1], outerCells[v - 1], gamma, 0.75);
+                }
+            }
+
+            // 2. Anti-tail 3-cell triangle compactness around the 6-cell ring (u, u+1, u+2 mod 6).
+            for i in 0 .. outerCount - 1 {
+                let b = (i + 1) % outerCount;
+                let c = (i + 2) % outerCount;
+                ApplyTriangleCompactnessReward(outerCells[i], outerCells[b], outerCells[c], gamma, 1.25);
+            }
+
+            // 3. Exterior exposure bias favoring child rooms on the perimeter.
+            for cell in outerCells {
+                ApplyOuterExposureBias(cell, gamma, 0.6);
+            }
+
+            // 4. Standard X-mixer across the 12 qubits.
+            for q in qs {
+                Rx(2.0 * beta, q);
+            }
+        }
+
+        mutable result = [(coords[0], 0)];
+        for i in 0 .. outerCount - 1 {
+            let bits = MResetEachZ(outerCells[i]);
+            result += [(coords[i + 1], ResultArrayAsInt(bits))];
+        }
+        return result;
+    }
 }
