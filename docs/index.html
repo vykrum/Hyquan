@@ -234,7 +234,7 @@
 
       <div class="note">
         <strong>Honest note:</strong> This static GitHub Pages tab runs the exact same classical mirror engine as <code>Hyquan.Cli</code> (zero backend).
-        For the compiled <code>.qs</code> quantum circuits and all <strong>22 real Azure Quantum Resource Estimator runs</strong>, switch to the <strong>Q# Circuits &amp; RE Results</strong> tab.
+        For the compiled <code>.qs</code> quantum circuits and all <strong>25 real Azure Quantum Resource Estimator runs</strong>, switch to the <strong>Q# Circuits &amp; RE Results</strong> tab.
         Exposure checks count unoccupied neighboring hexels (including narrow internal alleys when no gap-filling is applied).
       </div>
 
@@ -299,7 +299,7 @@
 
     <section id="panel-qsharp" class="panel">
       <div class="info-card">
-        <h2>Real Q# Resource Estimator Results (22 Azure Quantum RE Runs)</h2>
+        <h2>Real Q# Resource Estimator Results (25 Azure Quantum RE Runs)</h2>
         <table>
           <thead>
             <tr>
@@ -334,6 +334,9 @@
             <tr><td><code>SampleVentilatedTower2L7()</code> (solar + wind + cross-vent)</td><td>14</td><td>96.35%</td><td>579,150</td><td>22 ms</td><td>7,833,334</td></tr>
             <tr><td><code>EstimateCorePlacement19()</code> (dual-core separation)</td><td>19</td><td>95.69%</td><td><strong>564,300</strong></td><td>26 ms</td><td>9,000,000</td></tr>
             <tr><td><code>EstimateParetoSolarTerrace3L7()</code> (Pareto Massing3D + Solar)</td><td>21</td><td>97.02%</td><td>890,550</td><td>23 ms</td><td>9,833,334</td></tr>
+            <tr><td><strong><code>EstimateHexelChain9()</code></strong> (8 continuous steps, VRCCEE)</td><td>24</td><td>77.88%</td><td><strong>260,400</strong></td><td><strong>15 ms</strong></td><td>21,333,334</td></tr>
+            <tr><td><code>EstimateSelfAvoidingChain7()</code> (6 steps, no backtrack / no 6-cycle)</td><td>18</td><td>86.75%</td><td>373,500</td><td>50 ms</td><td>18,333,334</td></tr>
+            <tr><td><strong><code>EstimateUnboundCoxel50BoundedXY()</code></strong> (61q, zero-ancilla wall bias)</td><td>61</td><td>72.94%</td><td><strong>394,856</strong></td><td>612 ms</td><td>19,473,685</td></tr>
           </tbody>
         </table>
       </div>

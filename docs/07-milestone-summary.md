@@ -1,6 +1,6 @@
 # 07 — Milestone Summary & Cross-Repo Impact
 
-A concise synthesis of the from-scratch Q# exploration in `Hyquan`, the **22 real Azure Quantum Resource Estimator runs** (18 VS Code QDK + 4 live browser `qsharp-lang@1.35.0` WASM), and the **6 deterministic upgrades** transferred upstream into `Hywe.Core`.
+A concise synthesis of the from-scratch Q# exploration in `Hyquan`, the **25 real Azure Quantum Resource Estimator runs** (21 VS Code QDK + 4 live browser `qsharp-lang@1.35.0` WASM), and the **6 deterministic upgrades** transferred upstream into `Hywe.Core`.
 
 ## 1. Architectural Outcome
 
@@ -18,7 +18,7 @@ The two repositories remain **completely decoupled**:
 | **`O(w)` Ripple-Borrow Arithmetic** | `BaseSelector.qs` | Replaced `ApplyOnInt` tables: `M=100, K=5` ran in **`197,390` qubits / `8 ms`**; `M=12, K=4, minGap=2` ran **~10× faster/iter** (`~323 ms → 32 ms`) and **1.55× fewer qubits** (`403k → 260k`) |
 | **Core-Fixed Ancilla-Free QAOA** | `MultiRoomPartition.qs` | Cut logical qubits `14 → 12` and slashed runtime **41×** (`41 ms → 1 ms`) while structurally enforcing parent-child connectivity + exterior exposure bias |
 
-## 3. Complete 22-Run Azure Quantum Resource Estimator Table
+## 3. Complete 25-Run Azure Quantum Resource Estimator Table
 
 | Entry Point | Logical Qubits | T-Factory % | Physical Qubits | Runtime | T States / rQOPS |
 | --- | --- | --- | --- | --- | --- |
@@ -44,6 +44,9 @@ The two repositories remain **completely decoupled**:
 | `SampleVentilatedTower2L7()` *(solar + wind + cross-vent)* | `14` | `96.35 %` | `579,150` | `22 ms` | `7,833,334` |
 | `EstimateCorePlacement19()` *(dual-core separation)* | `19` | `95.69 %` | `564,300` | `26 ms` | `9,000,000` |
 | `EstimateParetoSolarTerrace3L7()` *(Pareto `Massing3D + Solar`)* | `21` | `97.02 %` | `890,550` | `23 ms` | `9,833,334` |
+| `EstimateHexelChain9()` *(8 continuous steps, VRCCEE)* | `24` | `77.88 %` | **`260,400`** | **`15 ms`** | `21,333,334` |
+| `EstimateSelfAvoidingChain7()` *(6 steps, no 6-cycle)* | `18` | `86.75 %` | `373,500` | `50 ms` | `18,333,334` |
+| `EstimateUnboundCoxel50BoundedXY()` *(61q, wall bias)* | `61` | `72.94 %` | **`394,856`** | `612 ms` | `19,473,685` |
 
 ## 4. Six Deterministic Upgrades Shipped to `Hywe.Core`
 

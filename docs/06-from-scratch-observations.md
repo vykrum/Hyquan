@@ -115,6 +115,9 @@ Real **Azure Quantum Resource Estimator** runs from the VS Code **Microsoft Quan
 | **`SampleVentilatedTower2L7()`** *(solar + wind + cross-ventilation)* | `14` | `96.35 %` | `579,150` | **`22 ms`** | `7,833,334` |
 | **`EstimateCorePlacement19()`** *(dual-core separation, radius-2)* | `19` | `95.69 %` | **`564,300`** | **`26 ms`** | `9,000,000` |
 | **`EstimateParetoSolarTerrace3L7()`** *(combined `Massing3D + DaylightAndWind`)* | `21` | `97.02 %` | `890,550` (**only +8.8% vs. `3L7`**) | **`23 ms`** | `9,833,334` |
+| **`EstimateHexelChain9()`** *(8 continuous steps, VRCCEE)* | `24` | `77.88 %` | **`260,400`** | **`15 ms`** | `21,333,334` |
+| **`EstimateSelfAvoidingChain7()`** *(6 steps, no backtrack / no 6-cycle)* | `18` | `86.75 %` | `373,500` | **`50 ms`** | `18,333,334` |
+| **`EstimateUnboundCoxel50BoundedXY()`** *(61q, zero-ancilla wall bias)* | `61` | **`72.94 %`** | **`394,856`** (**+0 qubits vs. `50XY`**) | `612 ms` (**+1 ms vs. `50XY`**) | `19,473,685` |
 
 **Key Resource Estimator takeaways:**
 1. **XY-mixer pays off even more physically than analytically:** Cutting `ApplyAreaPenalty`'s all-to-all `Rzz` gates dropped physical qubits **4.95×** (`1.96M → 395k`) and reduced T-factory share from `95.69%` to `72.94%` (trading parallel T-factories for serial runtime `78 ms → 611 ms`).
