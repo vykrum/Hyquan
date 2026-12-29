@@ -70,6 +70,29 @@ module HyweSyntax =
     let isFlatTopSequence (sqn: string) : bool =
         sqn.Trim().StartsWith("HR", StringComparison.OrdinalIgnoreCase)
 
+    /// Parses a comma-separated polygon string "x0,y0,x1,y1,..." into integer (x, y) vertices.
+    let parsePolygon (raw: string) : (int * int)[] =
+        if String.IsNullOrWhiteSpace(raw) then
+            [||]
+        else
+            let nums =
+                raw.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                |> Array.choose (fun t ->
+                    match Double.TryParse(t.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture) with
+                    | true, v -> Some (int (Math.Round(v)))
+                    | _ -> None)
+            [| for i = 0 to (nums.Length / 2) - 1 do
+                yield (nums.[i * 2], nums.[i * 2 + 1]) |]
+
+    /// Parses semicolon-delimited island polygons "x0,y0,...;x0,y0,..." into an array of polygons.
+    let parseIslands (raw: string) : (int * int)[][] =
+        if String.IsNullOrWhiteSpace(raw) then
+            [||]
+        else
+            raw.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            |> Array.map parsePolygon
+            |> Array.filter (fun p -> p.Length >= 3)
+
     let parseAttributes (block: string) : LexelAttributes =
         let attrs =
             block.Trim('(', ')').Split('/', StringSplitOptions.RemoveEmptyEntries)

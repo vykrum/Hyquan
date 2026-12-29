@@ -128,11 +128,37 @@ let private selectGroverBases (flatTop: bool) (branch: HyweSyntax.BranchProblemR
     let baseCoords = idxs |> Array.map (fun i -> boundary.[i])
     m, idxs, baseCoords
 
+/// Ray-casting point-in-polygon check mirroring src/Hygrid.qs PointInPolygon.
+/// Empty polygon means unbounded (returns true).
+let private pointInPolygon (px: int, py: int) (polygon: (int * int)[]) : bool =
+    let n = polygon.Length
+    if n < 3 then
+        true
+    else
+        let fx = float px
+        let fy = float py
+        let mutable inside = false
+        let mutable j = n - 1
+        for i = 0 to n - 1 do
+            let xi, yi = polygon.[i]
+            let xj, yj = polygon.[j]
+            let straddles = (float yi > fy) <> (float yj > fy)
+            if straddles && fx < (float xj - float xi) * (fy - float yi) / (float yj - float yi) + float xi then
+                inside <- not inside
+            j <- i
+        inside
+
+let private isCoordAllowed (outerPoly: (int * int)[]) (islands: (int * int)[][]) (coord: int * int) : bool =
+    pointInPolygon coord outerPoly
+    && (islands |> Array.forall (fun isl -> not (pointInPolygon coord isl)))
+
 /// Deterministically grows a parent room and its child rooms from quantum-selected seed cells
-/// up to their EXACT requested target cell counts, avoiding overlaps and maximizing internal
-/// shared edges (same compactness objective as UnboundCoxel.qs).
+/// up to their EXACT requested target cell counts, respecting O=/I= polygon boundaries,
+/// avoiding overlaps, and maximizing internal shared edges (same compactness objective as UnboundCoxel.qs).
 let private growMultiHexelBranch
     (flatTop: bool)
+    (outerPoly: (int * int)[])
+    (islands: (int * int)[][])
     (parentTarget: int)
     (childTargets: int[])
     (initialParentCells: (int * int)[])
@@ -143,9 +169,10 @@ let private growMultiHexelBranch
     let occupied = System.Collections.Generic.HashSet<int * int>()
     let rooms = Array.init numRooms (fun _ -> ResizeArray<int * int>())
     let ownSets = Array.init numRooms (fun _ -> System.Collections.Generic.HashSet<int * int>())
+    let allowed = isCoordAllowed outerPoly islands
 
     let tryAdd r c =
-        if occupied.Add(c) then
+        if allowed c && occupied.Add(c) then
             rooms.[r].Add(c)
             ownSets.[r].Add(c) |> ignore
             true
@@ -156,7 +183,10 @@ let private growMultiHexelBranch
     for c in initialParentCells do
         tryAdd 0 c |> ignore
     if rooms.[0].Count = 0 then
-        tryAdd 0 (0, 0) |> ignore
+        if not (tryAdd 0 (0, 0)) then
+            // Fallback: pick first allowed cell near origin if (0, 0) is outside O= or inside an island
+            let coords, _ = buildHexBall flatTop 4
+            coords |> Array.tryFind allowed |> Option.iter (fun c -> tryAdd 0 c |> ignore)
 
     // Grow parent first to its exact requested cell count if it needs more cells
     let growRoom (r: int) (target: int) =
@@ -170,7 +200,7 @@ let private growMultiHexelBranch
             for cx, cy in list do
                 for dx, dy in offsets do
                     let cand = (cx + dx, cy + dy)
-                    if not (occupied.Contains(cand)) then
+                    if allowed cand && not (occupied.Contains(cand)) then
                         let nx, ny = cand
                         let mutable ownNbrs = 0
                         let mutable otherNbrs = 0
@@ -260,6 +290,48 @@ let private printRoomSummary (modeLabel: string) (parentLabel: string) (childLab
                 (roomIds.[u] = 0 && roomIds.[v] = child) || (roomIds.[u] = child && roomIds.[v] = 0)))
     printfn "  All parent-child links met: %b" parentLinksMet
 
+/// Traces a bounded, non-backtracking hexel chain spine (mirroring src/HexelChain.qs)
+/// starting from `(0, 0)` (or the first allowed cell) inside `O=` and outside all `I=` islands.
+let private buildBoundedHexelChain
+    (flatTop: bool)
+    (outerPoly: (int * int)[])
+    (islands: (int * int)[][])
+    (targetLen: int) =
+    let offsets = neighborOffsets flatTop
+    let allowed = isCoordAllowed outerPoly islands
+    let start =
+        if allowed (0, 0) then
+            (0, 0)
+        else
+            let ball, _ = buildHexBall flatTop 4
+            ball |> Array.tryFind allowed |> Option.defaultValue (0, 0)
+    let visited = System.Collections.Generic.HashSet<int * int>()
+    let chain = ResizeArray<int * int>()
+    let dirs = ResizeArray<int>()
+    visited.Add(start) |> ignore
+    chain.Add(start)
+    let mutable prevDir = -1
+    let mutable cur = start
+    let mutable stuck = false
+    while chain.Count < targetLen && not stuck do
+        let cx, cy = cur
+        let mutable chosen = -1
+        for d = 0 to offsets.Length - 1 do
+            if chosen = -1 && (prevDir = -1 || d <> (prevDir + 3) % 6) then
+                let dx, dy = offsets.[d]
+                let next = (cx + dx, cy + dy)
+                if allowed next && not (visited.Contains(next)) then
+                    chosen <- d
+                    cur <- next
+        if chosen >= 0 then
+            dirs.Add(chosen)
+            visited.Add(cur) |> ignore
+            chain.Add(cur)
+            prevDir <- chosen
+        else
+            stuck <- true
+    chain.ToArray(), dirs.ToArray()
+
 [<EntryPoint>]
 let main argv =
     let defaultSpec = "L0(Q=VRCCEE/L=0/W=30/H=30)(1/12/Core)(1.1/10/Living)(1.2/10/Kitchen)(1.3/10/Study)L1(Q=HRCCNN/L=1/W=24/H=24)(1/16/Landing)(1.1/12/Lounge)(1.2/14/Suite)(1.3/12/Bath)(1.4/10/Deck)"
@@ -281,13 +353,28 @@ let main argv =
                 data.Tree |> List.choose (function p :: _ -> Some (p.Id, p.Area) | [] -> None))
             |> Map.ofList
 
+        let levelBounds =
+            parsedLevels
+            |> List.map (fun blk ->
+                let data = match blk with HyweSyntax.Level d | HyweSyntax.Nest d -> d
+                let outerPoly = HyweSyntax.parsePolygon data.Attributes.OuterBoundary
+                let islands = HyweSyntax.parseIslands data.Attributes.Islands
+                data.Marker, (outerPoly, islands))
+            |> Map.ofList
+
         for i, b in branches |> List.indexed do
             let orient = if b.FlatTop then "HR (flat-top)" else "VR (pointy-top)"
             let qCount = HyweSyntax.branchSearchQubits b
             let parentTarget = parentAreas |> Map.tryFind b.ParentId |> Option.defaultValue 12
+            let outerPoly, islands = levelBounds |> Map.tryFind b.Marker |> Option.defaultValue ([||], [||])
+            let boundsTag =
+                if outerPoly.Length >= 3 || islands.Length > 0 then
+                    $" | O={outerPoly.Length}v I={islands.Length}"
+                else
+                    ""
             let targets = Array.append [| parentTarget |] b.TargetCells
-            printfn "Branch %d: %s | %s (%d) (%s) -> %d children | BaseSelector qubits = %d"
-                (i + 1) b.Marker b.ParentLabel parentTarget orient b.ChildCount qCount
+            printfn "Branch %d: %s | %s (%d) (%s) -> %d children | BaseSelector qubits = %d%s"
+                (i + 1) b.Marker b.ParentLabel parentTarget orient b.ChildCount qCount boundsTag
             if b.ChildCount <= 3 then
                 let qCoords, _, qRoomIds, prob = solveSmallBranchQaoa b.FlatTop b.ChildCount (42 + i)
                 let parentSeeds =
@@ -298,13 +385,17 @@ let main argv =
                         |> Array.mapi (fun idx c -> if qRoomIds.[idx] = ci + 1 then Some c else None)
                         |> Array.tryPick id
                         |> Option.defaultValue (0, 0))
-                let coords, edges, roomIds = growMultiHexelBranch b.FlatTop parentTarget b.TargetCells parentSeeds childSeeds
-                let mode = sprintf "Core-fixed QAOA seeds (12 qubits, prob=%.4f) -> compact multi-hexel growth" prob
+                let coords, edges, roomIds = growMultiHexelBranch b.FlatTop outerPoly islands parentTarget b.TargetCells parentSeeds childSeeds
+                let mode = sprintf "Core-fixed QAOA seeds (12 qubits, prob=%.4f) -> bounded multi-hexel growth" prob
                 printRoomSummary mode b.ParentLabel b.ChildLabels targets coords edges roomIds
             else
                 let m, _, baseCoords = selectGroverBases b.FlatTop b
-                let coords, edges, roomIds = growMultiHexelBranch b.FlatTop parentTarget b.TargetCells [| (0, 0) |] baseCoords
-                let mode = sprintf "BaseSelector angular seeds (M=%d, K=%d) -> compact multi-hexel growth" m b.ChildCount
+                let coords, edges, roomIds = growMultiHexelBranch b.FlatTop outerPoly islands parentTarget b.TargetCells [| (0, 0) |] baseCoords
+                let mode = sprintf "BaseSelector angular seeds (M=%d, K=%d) -> bounded multi-hexel growth" m b.ChildCount
                 printRoomSummary mode b.ParentLabel b.ChildLabels targets coords edges roomIds
+            let chainCoords, chainDirs = buildBoundedHexelChain b.FlatTop outerPoly islands 5
+            let chainStr = chainCoords |> Array.map (fun (x, y) -> $"({x},{y})") |> String.concat " -> "
+            let dirStr = chainDirs |> Array.map string |> String.concat ","
+            printfn "  HexelChain spine (dirs=[%s]): %s" dirStr chainStr
             printfn ""
         0
