@@ -35,7 +35,7 @@
     }
     header h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
     header p { margin: 2px 0 0; font-size: 13px; color: #94a3b8; }
-    nav.tabs { display: flex; gap: 8px; }
+    nav.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
     nav.tabs button {
       background: #1e293b;
       color: #cbd5e1;
@@ -179,31 +179,76 @@
       font-size: 12.5px;
       margin-bottom: 16px;
     }
+    select,
+    input[type="number"],
+    input[type="text"] {
+      padding: 6px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--text);
+    }
+    input[type="range"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .svg-stage {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 360px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .controls.global-bar {
+      padding: 12px 16px;
+      border-left: 4px solid var(--accent);
+    }
+    .inline-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-weight: 500;
+      font-size: 13px;
+    }
+    .slider-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-top: 10px;
+    }
+    .slider-grid input[type="range"] {
+      width: 100%;
+    }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>Hyquan — Quantum-Inspired Hygrid Layout Explorer</h1>
-      <p>Standalone client-side SVG generator from exact Hywe syntax &bull; Zero server &bull; Real Q# files in <code>src/</code></p>
+      <h1>Hyquan — Hygrid Quantum Layout Explorer</h1>
+      <p>Live <code>vykrum/hywe-spatial-dataset</code> &bull; Exact VR/HR irregular hexes &bull; In-browser Q# WASM &amp; Azure Quantum RE</p>
     </div>
     <nav class="tabs">
-      <button id="tab-studio" class="active" onclick="showTab('studio')">Layout Studio (SVG)</button>
-      <button id="tab-massing" onclick="showTab('massing')">3D Massing (WASM)</button>
-      <button id="tab-tile" onclick="showTab('tile')">Smart Tile (Q#)</button>
-      <button id="tab-wasm" onclick="showTab('wasm')">Live Q# (WASM)</button>
-      <button id="tab-qsharp" onclick="showTab('qsharp')">Q# Circuits &amp; RE Results</button>
+      <button id="tab-studio" class="active" onclick="showTab('studio')">Layout Studio</button>
+      <button id="tab-massing" onclick="showTab('massing')">3D Massing</button>
+      <button id="tab-tile" onclick="showTab('tile')">Smart Tile</button>
+      <button id="tab-wasm" onclick="showTab('wasm')">Live Q#</button>
+      <button id="tab-qsharp" onclick="showTab('qsharp')">RE Results</button>
     </nav>
   </header>
 
   <main>
-    <div class="controls" style="max-width:1280px;margin:14px auto 0;padding:12px 16px;">
-      <label for="hfDatasetSelect" style="margin-top:0;">Active Dataset Item (<a href="https://huggingface.co/datasets/vykrum/hywe-spatial-dataset" target="_blank" rel="noopener">vykrum/hywe-spatial-dataset</a>) <span id="hfBadge" style="font-weight:400;color:#64748b;font-size:11.5px;margin-left:6px;"></span></label>
-      <div class="row" style="margin-top:4px;">
-        <select id="hfDatasetSelect" style="flex:1;min-width:260px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;" onchange="onSelectHfDataset(this.value)">
+    <div class="controls global-bar">
+      <label for="hfDatasetSelect" style="margin-bottom:4px;">Active Dataset Item (<a href="https://huggingface.co/datasets/vykrum/hywe-spatial-dataset" target="_blank" rel="noopener">vykrum/hywe-spatial-dataset</a>) <span id="hfBadge" style="font-weight:400;color:#64748b;font-size:11.5px;margin-left:6px;"></span></label>
+      <div class="row" style="margin-top:0;">
+        <select id="hfDatasetSelect" style="flex:1;min-width:260px;" onchange="onSelectHfDataset(this.value)">
           <option value="">Loading items from Hugging Face dataset...</option>
         </select>
-        <span id="hfActiveMeta" style="font-size:12px;color:#475569;font-family:ui-monospace,Consolas,monospace;"></span>
+        <span id="hfActiveMeta" class="meta" style="margin-top:0;"></span>
       </div>
     </div>
 
@@ -214,23 +259,23 @@
         <div class="row">
           <button class="btn" onclick="generate()">Generate Layouts</button>
           <button class="btn secondary" onclick="sendSyntaxToQSharp()">Generate Q# from Syntax &rarr;</button>
-          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+          <label class="inline-label">
             Variants:
-            <input id="topN" type="number" min="1" max="24" value="24" style="width:62px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;" />
+            <input id="topN" type="number" min="1" max="24" value="24" style="width:62px;" />
           </label>
-          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+          <label class="inline-label">
             Orientation:
-            <select id="orientMode" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px;">
+            <select id="orientMode">
               <option value="both" selected>Both (VR + HR)</option>
               <option value="vr">VR only (pointy-top)</option>
               <option value="hr">HR only (flat-top)</option>
             </select>
           </label>
-          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+          <label class="inline-label">
             <input id="showChain" type="checkbox" checked /> Show HexelChain spine
           </label>
-          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;color:#4f46e5;">
-            <input id="useLiveWasm" type="checkbox" /> Use live Q# WASM (≤3 children)
+          <label class="inline-label" style="color:var(--accent);">
+            <input id="useLiveWasm" type="checkbox" /> Use live Q# WASM (&le;3 children)
           </label>
           <button class="btn secondary" onclick="downloadAllJson()">Download All JSON</button>
         </div>
@@ -238,9 +283,8 @@
       </div>
 
       <div class="note">
-        <strong>Honest note:</strong> This static GitHub Pages tab runs the exact same classical mirror engine as <code>Hyquan.Cli</code> (zero backend).
-        For the compiled <code>.qs</code> quantum circuits and all <strong>25 real Azure Quantum Resource Estimator runs</strong>, switch to the <strong>Q# Circuits &amp; RE Results</strong> tab.
-        Exposure checks count unoccupied neighboring hexels (including narrow internal alleys when no gap-filling is applied).
+        <strong>Note:</strong> Full-building previews run a standalone classical JS mirror (no link to <code>Hywe.Core</code>, so layouts won't match bit-for-bit).
+        Toggle <strong>Use live Q# WASM</strong> above or click <strong>Generate Q# from Syntax &rarr;</strong> to run real Q# in your browser.
       </div>
 
       <div id="gallery" class="grid"></div>
@@ -248,29 +292,61 @@
 
     <section id="panel-massing" class="panel">
       <div class="controls">
-        <label>3D Volumetric Massing Viewer (Real Multi-Level Buildings from <code>vykrum/hywe-spatial-dataset</code> &bull; <code>src/massing/DatasetMassing.qs</code>)</label>
+        <label>3D Volumetric Massing Viewer (<code>src/massing/DatasetMassing.qs</code> &bull; exact VR/HR irregular Hygrid hexes)</label>
         <div class="row" style="margin-top:0;">
-          <select id="massingPreset" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;" onchange="window.renderMassing3DSample()">
-            <option value="hf-symphony" selected>HF: Symphony Hall (3L, 12q, areas [530, 534, 334] &rarr; [4, 4, 3])</option>
-            <option value="hf-hospital">HF: Pavilion Hospital (3L, 12q, areas [165, 743, 643] &rarr; [1, 4, 3])</option>
-            <option value="hf-farm">HF: Hydroponic Farm (3L, 12q, areas [230, 228, 217] &rarr; [4, 4, 4])</option>
-            <option value="hf-res6br">HF: 6BR Residence (2L, 14q, areas [1420, 1315] &rarr; [6, 6])</option>
-            <option value="3l4">Toy: 3-Story Stepped Quad (12q, targets [4, 3, 2])</option>
-            <option value="2l7">Toy: 2-Story Hex Tower (14q, targets [5, 3])</option>
+          <select id="massingPreset" onchange="window.renderMassing3DSample()">
+            <option value="hf-symphony" selected>HF: Symphony Hall (3L, 12q &rarr; [4, 4, 3])</option>
+            <option value="hf-hospital">HF: Pavilion Hospital (3L, 12q &rarr; [1, 4, 3])</option>
+            <option value="hf-farm">HF: Hydroponic Farm (3L, 12q &rarr; [4, 4, 4])</option>
+            <option value="hf-res6br">HF: 6BR Residence (2L, 14q &rarr; [6, 6])</option>
+            <option value="3l4">Toy: 3-Story Stepped Quad (12q &rarr; [4, 3, 2])</option>
+            <option value="2l7">Toy: 2-Story Hex Tower (14q &rarr; [5, 3])</option>
           </select>
-          <select id="massingArchetype" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;">
+          <select id="massingArchetype">
             <option value="compact" selected>Compact Tower (wComp=1.5, wOh=3.5)</option>
             <option value="solar">Solar Terrace (wSolar=1.8, wSetback=1.4)</option>
             <option value="wind">Ventilated Slab (wWind=1.8, wComp=0.3)</option>
           </select>
           <button class="btn" onclick="window.runMassing3DWasm()">Sample Live Q# Massing (WASM)</button>
-          <button class="btn secondary" onclick="window.renderMassing3DSample()">Preview Ideal Stepped Stack</button>
+          <button class="btn secondary" onclick="window.renderMassing3DSample()">Preview Ideal Stack</button>
         </div>
-        <div id="massingStatus" class="status">Click <strong>Preview Ideal Stepped Stack</strong> (instant) or <strong>Sample Live Q# Massing (WASM)</strong> to run <code>RunMassing3DQaoa</code> directly in your browser.</div>
+        <div id="massingStatus" class="status">Select an HF dataset item above, or click <strong>Sample Live Q# Massing (WASM)</strong> to run <code>RunMassing3DQaoa</code> in your browser.</div>
       </div>
       <div class="info-card">
-        <div id="massingSvgWrap" style="display:flex;justify-content:center;align-items:center;min-height:360px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;"></div>
+        <div id="massingSvgWrap" class="svg-stage"></div>
         <div id="massingMetrics" class="meta" style="margin-top:10px;font-size:12.5px;"></div>
+      </div>
+    </section>
+
+    <section id="panel-tile" class="panel">
+      <div class="controls">
+        <label>4-Staggered-Squares Smart Tile (<code>src/materials/ReversibleBond.qs</code> &bull; area = 4.0)</label>
+        <div class="presets">
+          <button onclick="setTilePreset(0.0, 1.0)">s = 0.0 (2&times;2 Brick)</button>
+          <button onclick="setTilePreset(0.5, 1.0)">s = 0.5 (Chiral Staggered)</button>
+          <button onclick="setTilePreset(1.0, 1.0)">s = 1.0 (S/Z Tetromino)</button>
+        </div>
+        <div class="slider-grid">
+          <div>
+            <label for="tile-stagger">Stagger <code>s</code>: <strong id="tile-stagger-val">0.50</strong></label>
+            <input id="tile-stagger" type="range" min="0" max="1" step="0.05" value="0.5" oninput="renderSmartTile()" />
+          </div>
+          <div>
+            <label for="tile-trigger">Release Trigger: <strong id="tile-trigger-val">1.00</strong></label>
+            <input id="tile-trigger" type="range" min="0" max="2.5" step="0.05" value="1.0" oninput="renderSmartTile()" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="runSmartTileWasm()">Run Live Q# Bond Switch (WASM)</button>
+          <button class="btn secondary" onclick="renderSmartTile()">Reset Analytic</button>
+        </div>
+        <div id="tile-status" class="status">Drag <code>s</code> to morph the 4-square module (area = 4.0) or drag <code>trigger</code> to watch staged release: Diag2 &rarr; Diag1 &rarr; Orth.</div>
+      </div>
+      <div class="info-card">
+        <div class="svg-stage">
+          <svg id="tile-svg" viewBox="-260 -200 520 400" width="520" height="400" style="max-width:100%;height:auto;"></svg>
+        </div>
+        <div id="tile-metrics" class="meta" style="margin-top:10px;font-size:12.5px;"></div>
       </div>
     </section>
 
@@ -357,37 +433,6 @@
         <pre>python -m pip install --upgrade pip qsharp
 python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         <p><strong>3. Browser WASM Q# Runner (<code>qsharp-wasm</code>):</strong> Microsoft's Rust Q# compiler/simulator compiles to WebAssembly and runs &le; 16-qubit circuits right inside a browser tab with zero server. See <code>docs/08-usage-and-benchmark.md</code> and the repository's <code>src/</code> folder on GitHub.</p>
-      </div>
-    </section>
-
-    <section id="panel-tile" class="panel">
-      <div class="controls">
-        <label>Presets</label>
-        <div class="presets">
-          <button onclick="setTilePreset(0.0, 1.0)">s = 0.0 (2&times;2 Brick)</button>
-          <button onclick="setTilePreset(0.5, 1.0)">s = 0.5 (Chiral Staggered)</button>
-          <button onclick="setTilePreset(1.0, 1.0)">s = 1.0 (S/Z Tetromino)</button>
-        </div>
-
-        <label for="tile-stagger">Stagger <code>s</code>: <strong id="tile-stagger-val">0.50</strong></label>
-        <input id="tile-stagger" type="range" min="0" max="1" step="0.05" value="0.5" oninput="renderSmartTile()">
-
-        <label for="tile-trigger">Release Trigger: <strong id="tile-trigger-val">1.00</strong></label>
-        <input id="tile-trigger" type="range" min="0" max="2.5" step="0.05" value="1.0" oninput="renderSmartTile()">
-
-        <div class="row" style="margin-top:10px;">
-          <button class="primary" onclick="runSmartTileWasm()">Run Live Q# Bond Switch (WASM)</button>
-          <button onclick="renderSmartTile()">Reset Analytic</button>
-        </div>
-
-        <div class="metrics" id="tile-metrics" style="margin-top:12px;"></div>
-        <p id="tile-status" style="font-size:12px; color:var(--muted); margin-top:8px;">
-          Drag <code>s</code> to morph the 4-square module (area = 4.0) or drag <code>trigger</code> to watch staged release: Diag2 &rarr; Diag1 &rarr; Orth.
-        </p>
-      </div>
-
-      <div class="canvas-wrap">
-        <svg id="tile-svg" viewBox="-260 -200 520 400" width="100%" style="max-height:460px; background:#fff; border-radius:8px;"></svg>
       </div>
     </section>
   </main>
