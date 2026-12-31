@@ -1,0 +1,45 @@
+{
+  "source": "Hugging Face Hywe Dataset (exact L0 Hywe syntax definitions)",
+  "records": [
+    {
+      "id": "hf-iss-vr",
+      "label": "HF: ISS Radial (VR)",
+      "typology": "Infrastructure",
+      "orientation": "VR",
+      "sqn": "VRCCNE",
+      "spacesCount": 5,
+      "bounded": false,
+      "definition": "L0(Q=VRCCNE/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/75/Dock)(1.1/117/Logistics)(1.2/119/Lab)(1.3/128/Habitation)(1.4/142/Power)"
+    },
+    {
+      "id": "hf-microliving-vr",
+      "label": "HF: Micro-Living Hub (VR)",
+      "typology": "Residential / Co-living",
+      "orientation": "VR",
+      "sqn": "VRCCNE",
+      "spacesCount": 9,
+      "bounded": false,
+      "definition": "L0(Q=VRCCNE/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/35/CommunalKitchen)(1.1/30/CoworkingLounge)(1.1.1/12/MicroPodA)(1.1.2/12/MicroPodB)(1.1.3/12/MicroPodC)(1.1.4/12/MicroPodD)(1.1.5/12/MicroPodE)(1.1.6/12/MicroPodF)(1.2/18/LaundryHub)"
+    },
+    {
+      "id": "hf-iss-confined-hr",
+      "label": "HF: ISS Confined Hex (HR)",
+      "typology": "Infrastructure (Bounded O=)",
+      "orientation": "HR",
+      "sqn": "HRCCNW",
+      "spacesCount": 5,
+      "bounded": true,
+      "definition": "L0(Q=HRCCNW/L=0/W=30/H=30/X=0/E=0/B=0/O=15,16,24,0,30,15,23,30,6,30,0,13/I=/T=3)(1/105/Dock)(1.1/85/Logistics)(1.2/95/Lab)(1.3/65/Habitation)(1.4/75/Power)"
+    },
+    {
+      "id": "hf-residence3br-hr",
+      "label": "HF: 3BR Residence (HR)",
+      "typology": "Residential",
+      "orientation": "HR",
+      "sqn": "HRCCNW",
+      "spacesCount": 15,
+      "bounded": false,
+      "definition": "L0(Q=HRCCNW/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/12/Foyer)(1.1/12/Living)(1.1.1/18/Dining)(1.1.1.1/15/Kitchen)(1.1.1.1.1/6/Utility)(1.1.1.2/14/Bed-1)(1.1.1.2.1/8/Bath-1)(1.1.1.3/18/Bed-2)(1.1.1.3.1/10/Closet-2)(1.1.1.3.1.1/10/Bath-2)(1.1.1.4/18/Bed-3)(1.1.1.4.1/11/Closet-3)(1.1.1.4.2/10/Bath-3)(1.1.2/12/Staircase)(1.2/12/Study)"
+    }
+  ]
+}

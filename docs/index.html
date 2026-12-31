@@ -190,6 +190,7 @@
     <nav class="tabs">
       <button id="tab-studio" class="active" onclick="showTab('studio')">Layout Studio (SVG)</button>
       <button id="tab-massing" onclick="showTab('massing')">3D Massing (WASM)</button>
+      <button id="tab-tile" onclick="showTab('tile')">Smart Tile (Q#)</button>
       <button id="tab-wasm" onclick="showTab('wasm')">Live Q# (WASM)</button>
       <button id="tab-qsharp" onclick="showTab('qsharp')">Q# Circuits &amp; RE Results</button>
     </nav>
@@ -198,17 +199,20 @@
   <main>
     <section id="panel-studio" class="panel active">
       <div class="controls">
-        <label>Presets</label>
+        <label>Presets (HF Dataset &bull; Real Hywe Syntax)</label>
         <div class="presets">
-          <button onclick="setPreset('15room')">15-Room Nested (VRCCEE, O=30&times;30)</button>
+          <button onclick="setPreset('hf-iss-vr')">HF: ISS Radial (VRCCNE, 5 spaces)</button>
+          <button onclick="setPreset('hf-microliving-vr')">HF: Micro-Living Hub (VRCCNE, 9 spaces)</button>
+          <button onclick="setPreset('hf-iss-confined-hr')">HF: ISS Confined Hex (HRCCNW, O= bounded)</button>
+          <button onclick="setPreset('hf-residence3br-hr')">HF: 3BR Residence (HRCCNW, 15 spaces)</button>
           <button onclick="setPreset('island')">Bounded Island (O= &amp; I=)</button>
           <button onclick="setPreset('multilevel')">Multi-Level (L0 &rarr; L1 Inheritance)</button>
-          <button onclick="setPreset('hr')">Flat-Top (HRCCNN)</button>
         </div>
         <label for="spec">Hywe Syntax Input</label>
         <textarea id="spec"></textarea>
         <div class="row">
           <button class="btn" onclick="generate()">Generate Layouts</button>
+          <button class="btn secondary" onclick="sendSyntaxToQSharp()">Generate Q# from Syntax &rarr;</button>
           <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
             Variants:
             <input id="topN" type="number" min="1" max="24" value="24" style="width:62px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;" />
@@ -243,7 +247,7 @@
 
     <section id="panel-massing" class="panel">
       <div class="controls">
-        <label>3D Volumetric Massing Viewer (Isometric Hex Extrusions &bull; Powered by <code>src/Massing3D.qs</code>)</label>
+        <label>3D Volumetric Massing Viewer (Isometric Hex Extrusions &bull; Powered by <code>src/massing/Massing3D.qs</code>)</label>
         <div class="row" style="margin-top:0;">
           <select id="massingPreset" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;">
             <option value="3l4" selected>3-Story Stepped Quad Tower (12q, targets [4, 3, 2])</option>
@@ -350,10 +354,45 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         <p><strong>3. Browser WASM Q# Runner (<code>qsharp-wasm</code>):</strong> Microsoft's Rust Q# compiler/simulator compiles to WebAssembly and runs &le; 16-qubit circuits right inside a browser tab with zero server. See <code>docs/08-usage-and-benchmark.md</code> and the repository's <code>src/</code> folder on GitHub.</p>
       </div>
     </section>
+
+    <section id="panel-tile" class="panel">
+      <div class="controls">
+        <label>Presets</label>
+        <div class="presets">
+          <button onclick="setTilePreset(0.0, 1.0)">s = 0.0 (2&times;2 Brick)</button>
+          <button onclick="setTilePreset(0.5, 1.0)">s = 0.5 (Chiral Staggered)</button>
+          <button onclick="setTilePreset(1.0, 1.0)">s = 1.0 (S/Z Tetromino)</button>
+        </div>
+
+        <label for="tile-stagger">Stagger <code>s</code>: <strong id="tile-stagger-val">0.50</strong></label>
+        <input id="tile-stagger" type="range" min="0" max="1" step="0.05" value="0.5" oninput="renderSmartTile()">
+
+        <label for="tile-trigger">Release Trigger: <strong id="tile-trigger-val">1.00</strong></label>
+        <input id="tile-trigger" type="range" min="0" max="2.5" step="0.05" value="1.0" oninput="renderSmartTile()">
+
+        <div class="row" style="margin-top:10px;">
+          <button class="primary" onclick="runSmartTileWasm()">Run Live Q# Bond Switch (WASM)</button>
+          <button onclick="renderSmartTile()">Reset Analytic</button>
+        </div>
+
+        <div class="metrics" id="tile-metrics" style="margin-top:12px;"></div>
+        <p id="tile-status" style="font-size:12px; color:var(--muted); margin-top:8px;">
+          Drag <code>s</code> to morph the 4-square module (area = 4.0) or drag <code>trigger</code> to watch staged release: Diag2 &rarr; Diag1 &rarr; Orth.
+        </p>
+      </div>
+
+      <div class="canvas-wrap">
+        <svg id="tile-svg" viewBox="-260 -200 520 400" width="100%" style="max-height:460px; background:#fff; border-radius:8px;"></svg>
+      </div>
+    </section>
   </main>
 
   <script>
     const PRESETS = {
+      'hf-iss-vr': 'L0(Q=VRCCNE/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/75/Dock)(1.1/117/Logistics)(1.2/119/Lab)(1.3/128/Habitation)(1.4/142/Power)',
+      'hf-microliving-vr': 'L0(Q=VRCCNE/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/35/CommunalKitchen)(1.1/30/CoworkingLounge)(1.1.1/12/MicroPodA)(1.1.2/12/MicroPodB)(1.1.3/12/MicroPodC)(1.1.4/12/MicroPodD)(1.1.5/12/MicroPodE)(1.1.6/12/MicroPodF)(1.2/18/LaundryHub)',
+      'hf-iss-confined-hr': 'L0(Q=HRCCNW/L=0/W=30/H=30/X=0/E=0/B=0/O=15,16,24,0,30,15,23,30,6,30,0,13/I=/T=3)(1/105/Dock)(1.1/85/Logistics)(1.2/95/Lab)(1.3/65/Habitation)(1.4/75/Power)',
+      'hf-residence3br-hr': 'L0(Q=HRCCNW/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/12/Foyer)(1.1/12/Living)(1.1.1/18/Dining)(1.1.1.1/15/Kitchen)(1.1.1.1.1/6/Utility)(1.1.1.2/14/Bed-1)(1.1.1.2.1/8/Bath-1)(1.1.1.3/18/Bed-2)(1.1.1.3.1/10/Closet-2)(1.1.1.3.1.1/10/Bath-2)(1.1.1.4/18/Bed-3)(1.1.1.4.1/11/Closet-3)(1.1.1.4.2/10/Bath-3)(1.1.2/12/Staircase)(1.2/12/Study)',
       '15room': 'L0(Q=VRCCEE/L=0/W=30/H=30/X=0/E=0/B=0/O=0,0,30,0,30,30,0,30/I=/T=3)(1/12/Foyer)(1.1/12/Living)(1.1.1/18/Dining)(1.1.1.1/15/Kitchen)(1.1.1.1.1/6/Utility)(1.1.1.2/14/Bed-1)(1.1.1.2.1/8/Bath-1)(1.1.1.3/18/Bed-2)(1.1.1.3.1/10/Closet-2)(1.1.1.3.1.1/10/Bath-2)(1.1.1.4/18/Bed-3)(1.1.1.4.1/10/Bath-3)(1.1.1.4.2/11/Closet-3)(1.1.2/12/Staircase)(1.2/12/Study)',
       'island': 'L0(Q=VRCCEE/O=-12,-12,12,-12,12,12,-12,12/I=1,-1,3,-1,3,1,1,1)(1/12/Core)(1.1/10/Living)(1.2/10/Kitchen)(1.3/10/Study)',
       'multilevel': 'L0(Q=VRCCEE/E=2,0/O=-8,-8,8,-8,8,8,-8,8/I=1,-1,3,-1,3,1,1,1)(1/12/Foyer)(1.1/10/Living)(1.2/10/Study)L1(Q=VRCCEE/B=0,0)(1/10/Landing)(1.1/8/Suite)(1.2/8/Bath)',
@@ -364,14 +403,10 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
     let lastVariants = [];
 
     function showTab(name) {
-      document.getElementById('tab-studio').classList.toggle('active', name === 'studio');
-      document.getElementById('tab-massing').classList.toggle('active', name === 'massing');
-      document.getElementById('tab-wasm').classList.toggle('active', name === 'wasm');
-      document.getElementById('tab-qsharp').classList.toggle('active', name === 'qsharp');
-      document.getElementById('panel-studio').classList.toggle('active', name === 'studio');
-      document.getElementById('panel-massing').classList.toggle('active', name === 'massing');
-      document.getElementById('panel-wasm').classList.toggle('active', name === 'wasm');
-      document.getElementById('panel-qsharp').classList.toggle('active', name === 'qsharp');
+      ['studio', 'massing', 'tile', 'wasm', 'qsharp'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('active', name === t);
+        document.getElementById('panel-' + t).classList.toggle('active', name === t);
+      });
     }
 
     function setPreset(key) {
@@ -1638,6 +1673,224 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
       }
     };
     window.renderMassing3DSample();
+
+    // --- Interactive 4-Staggered-Squares Smart-Tile + Reversible Bond View (Q# WASM) ---
+    window.setTilePreset = function(s, trig) {
+      document.getElementById('tile-stagger').value = s;
+      document.getElementById('tile-trigger').value = trig;
+      window.renderSmartTile();
+    };
+
+    window.renderSmartTile = function(measuredFlags) {
+      const s = parseFloat(document.getElementById('tile-stagger').value);
+      const trig = parseFloat(document.getElementById('tile-trigger').value);
+      document.getElementById('tile-stagger-val').textContent = s.toFixed(2);
+      document.getElementById('tile-trigger-val').textContent = trig.toFixed(2);
+
+      const wOrth = 2.0, wD1 = 1.0 + s, wD2 = 1.0 - s;
+      const flags = measuredFlags || [
+        wOrth >= trig, wOrth >= trig,
+        wD1 >= trig, wD1 >= trig,
+        wD2 > 0 && wD2 >= trig, wD2 > 0 && wD2 >= trig
+      ];
+
+      const svg = document.getElementById('tile-svg');
+      const scale = 52;
+      const neighbors = [
+        { dx:  2, dy:  0, kind: 0, idx: 0, label: 'Orth',  w: wOrth },
+        { dx: -2, dy:  0, kind: 0, idx: 1, label: 'Orth',  w: wOrth },
+        { dx:  1, dy:  2, kind: 1, idx: 2, label: 'Diag1', w: wD1 },
+        { dx: -1, dy: -2, kind: 1, idx: 3, label: 'Diag1', w: wD1 },
+        { dx: -1, dy:  2, kind: 2, idx: 4, label: 'Diag2', w: wD2 },
+        { dx:  1, dy: -2, kind: 2, idx: 5, label: 'Diag2', w: wD2 }
+      ];
+
+      const drawModule = (cx, cy, fill, stroke, strokeW, opacity) => {
+        const bx = cx - 1 - s / 2, tx = cx - 1 + s / 2;
+        const yBot = -(cy) * scale, yTop = -(cy + 1) * scale;
+        const rects = [
+          [bx, yBot, 1, 1], [bx + 1, yBot, 1, 1],
+          [tx, yTop, 1, 1], [tx + 1, yTop, 1, 1]
+        ];
+        return rects.map(([rx, ry, rw, rh]) =>
+          `<rect x="${(rx * scale).toFixed(1)}" y="${ry.toFixed(1)}" width="${(rw * scale).toFixed(1)}" height="${(rh * scale).toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" opacity="${opacity}" rx="2" />`
+        ).join('');
+      };
+
+      let out = '';
+      // Draw 6 neighbors (green if bound, pale gray dashed if released)
+      for (const n of neighbors) {
+        const bound = flags[n.idx];
+        const fill = bound ? '#d1fae5' : '#f1f5f9';
+        const stroke = bound ? '#059669' : '#94a3b8';
+        out += drawModule(n.dx, n.dy, fill, stroke, bound ? 2 : 1.2, bound ? 0.95 : 0.65);
+        const lx = n.dx * scale, ly = -(n.dy) * scale;
+        out += `<text x="${lx.toFixed(1)}" y="${(ly - 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="${bound ? '#065f46' : '#64748b'}">${n.label}</text>`;
+        out += `<text x="${lx.toFixed(1)}" y="${(ly + 11).toFixed(1)}" text-anchor="middle" font-size="10.5" fill="${bound ? '#047857' : '#94a3b8'}">w=${n.w.toFixed(2)} ${bound ? 'LOCK' : 'OPEN'}</text>`;
+      }
+      // Draw center smart tile
+      out += drawModule(0, 0, '#dbeafe', '#1d4ed8', 2.4, 1.0);
+      out += `<text x="0" y="-4" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e3a8a">CENTER</text>`;
+      out += `<text x="0" y="11" text-anchor="middle" font-size="10" fill="#1e40af">area = 4.0</text>`;
+      // Subtle VR Voronoi irregular hex overlay for reference
+      const hexPts = [[1,-0.75],[1,0.75],[0,1.25],[-1,0.75],[-1,-0.75],[0,-1.25]]
+        .map(([hx,hy]) => `${(hx*scale).toFixed(1)},${(-hy*scale).toFixed(1)}`).join(' ');
+      out += `<polygon points="${hexPts}" fill="none" stroke="#1e293b" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.55" />`;
+      svg.innerHTML = out;
+
+      const badge = (label, w) => {
+        const locked = w > 0 && w >= trig;
+        return `<span style="display:inline-block;padding:3px 7px;margin:2px;border-radius:4px;font-size:11.5px;background:${locked ? '#d1fae5' : '#f1f5f9'};color:${locked ? '#065f46' : '#64748b'};border:1px solid ${locked ? '#6ee7b7' : '#cbd5e1'};">${label}: <strong>${w.toFixed(2)}</strong> (${(w/wOrth*100).toFixed(0)}%) ${locked ? 'LOCK' : 'OPEN'}</span>`;
+      };
+      const tag = measuredFlags ? '<em>(Live Q# WASM measurement)</em>' : '<em>(Analytic ground state)</em>';
+      document.getElementById('tile-metrics').innerHTML =
+        `<div style="margin-bottom:4px;font-size:12px;">${tag} &bull; Ratio sum <code>D1+D2 = ${(wD1+wD2).toFixed(2)}</code></div>` +
+        badge('Orth', wOrth) + badge('Diag1', wD1) + badge('Diag2', wD2);
+    };
+
+    window.runSmartTileWasm = async function() {
+      const s = parseFloat(document.getElementById('tile-stagger').value);
+      const trig = parseFloat(document.getElementById('tile-trigger').value);
+      const status = document.getElementById('tile-status');
+      status.textContent = 'Running 6-qubit ReversibleBond QAOA in browser Q# WASM...';
+      const code = `
+namespace Hyquan.SmartTileLive {
+    open Microsoft.Quantum.Intrinsic;
+    open Microsoft.Quantum.Measurement;
+
+    operation SampleBondSwitch() : Bool[] {
+        let s = ${s.toFixed(4)};
+        let trig = ${trig.toFixed(4)};
+        let weights = [2.0, 2.0, 1.0 + s, 1.0 + s, 1.0 - s, 1.0 - s];
+        let gammas = [0.60, 1.05];
+        let betas = [0.45, 0.25];
+        use qs = Qubit[6];
+        for q in qs { H(q); }
+        for layer in 0 .. 1 {
+            for i in 0 .. 5 {
+                let eff = weights[i] - trig;
+                Rz(gammas[layer] * eff, qs[i]);
+            }
+            let c = 0.5 * gammas[layer] * 0.35;
+            Rzz(-c, qs[0], qs[1]);
+            Rzz(-c, qs[2], qs[3]);
+            Rzz(-c, qs[4], qs[5]);
+            for q in qs { Rx(2.0 * betas[layer], q); }
+        }
+        let res = MResetEachZ(qs);
+        mutable out = [];
+        for r in res { out += [r == One]; }
+        return out;
+    }
+}`;
+      try {
+        const compiler = await ensureCompiler();
+        const t0 = performance.now();
+        const evtTarget = (qsharpMod && qsharpMod.QscEventTarget) ? new qsharpMod.QscEventTarget(true) : new EventTarget();
+        let flags = null;
+        const parse = (raw) => {
+          if (flags) return;
+          const matches = formatQscResult(raw).match(/true|false/gi);
+          if (matches && matches.length === 6) flags = matches.map(m => m.toLowerCase() === 'true');
+        };
+        evtTarget.addEventListener('Result', (ev) => parse(ev.detail));
+        await compiler.run({ sources: [['main.qs', code]], languageFeatures: [] }, 'Hyquan.SmartTileLive.SampleBondSwitch()', 1, evtTarget);
+        if (!flags && typeof evtTarget.getResults === 'function') for (const item of evtTarget.getResults()) parse(item);
+        const dt = (performance.now() - t0).toFixed(1);
+        if (flags) {
+          window.renderSmartTile(flags);
+          status.textContent = `Measured live 6-qubit Q# WASM ReversibleBond circuit in ${dt} ms! (${flags.filter(Boolean).length}/6 faces locked)`;
+        } else {
+          status.textContent = 'No 6-bool measurement array returned.';
+        }
+      } catch (err) {
+        status.textContent = `Error: ${err && err.message ? err.message : String(err)}`;
+      }
+    };
+    window.renderSmartTile();
+
+    // --- Generate real runnable Q# QAOA code directly from the active Hywe syntax (HF dataset) ---
+    window.sendSyntaxToQSharp = function() {
+      const raw = document.getElementById('spec').value || '';
+      const qMatch = raw.match(/Q=([A-Z0-9]+)/i);
+      const sqn = qMatch ? qMatch[1].toUpperCase() : 'VRCCNE';
+      const roomMatches = [...raw.matchAll(/\((\d+(?:\.\d+)*)\/(\d+)\/([^)]+)\)/g)];
+      if (!roomMatches.length) {
+        alert('No Hywe rooms found in the syntax input. Expected format: (1/75/Dock)(1.1/117/Logistics)...');
+        return;
+      }
+
+      // Cap to first 12 rooms so browser WASM stays instant (<=12 qubits)
+      const slice = roomMatches.slice(0, 12).map((m, idx) => ({
+        idx,
+        code: m[1],
+        area: parseInt(m[2], 10),
+        label: m[3].trim()
+      }));
+      const codeToIdx = Object.fromEntries(slice.map(r => [r.code, r.idx]));
+      const links = [];
+      for (const r of slice) {
+        const dot = r.code.lastIndexOf('.');
+        if (dot > 0) {
+          const parentCode = r.code.slice(0, dot);
+          if (parentCode in codeToIdx) links.push([codeToIdx[parentCode], r.idx]);
+        }
+      }
+      const maxArea = Math.max(...slice.map(r => r.area), 1);
+      const labelsLit = slice.map(r => `"${r.label.replace(/"/g, '')}"`).join(', ');
+      const areasLit = slice.map(r => r.area).join(', ');
+      const normLit = slice.map(r => (r.area / maxArea).toFixed(4)).join(', ');
+      const linksLit = links.map(([p, c]) => `(${p}, ${c})`).join(', ');
+
+      const qsharp = `// Auto-generated from Hywe syntax (sqn=${sqn}, ${slice.length}/${roomMatches.length} spaces, ${links.length} parent-child links)
+namespace Hyquan.FromHyweSyntax {
+    open Microsoft.Quantum.Intrinsic;
+    open Microsoft.Quantum.Measurement;
+
+    operation RunLayoutQaoa() : (String[], Int, Int) {
+        let labels = [${labelsLit}];
+        let areas = [${areasLit}]; // real target areas
+        let normAreas = [${normLit}];
+        let links = [${linksLit}];
+        let n = ${slice.length};
+        let gammas = [0.45, 0.85];
+        let betas = [0.35, 0.20];
+
+        use qs = Qubit[n];
+        for q in qs { H(q); }
+        for layer in 0 .. 1 {
+            for i in 0 .. n - 1 {
+                Rz(gammas[layer] * normAreas[i], qs[i]);
+            }
+            for (p, c) in links {
+                Rzz(-0.5 * gammas[layer] * 1.25, qs[p], qs[c]);
+            }
+            for q in qs {
+                Rx(2.0 * betas[layer], q);
+            }
+        }
+
+        let res = MResetEachZ(qs);
+        mutable active = [false, size = n];
+        mutable selected = [];
+        for i in 0 .. n - 1 {
+            if res[i] == One {
+                active w/= i <- true;
+                selected += [labels[i]];
+            }
+        }
+        mutable met = 0;
+        for (p, c) in links {
+            if active[p] and active[c] { met += 1; }
+        }
+        return (selected, met, Length(links));
+    }
+}`;
+      document.getElementById('qsCode').value = qsharp;
+      const entryInput = document.getElementById('entryExpr') || document.getElementById('qsEntry');
+      if (entryInput) entryInput.value = 'Hyquan.FromHyweSyntax.RunLayoutQaoa()';
+      showTab('wasm');
+    };
   </script>
 </body>
 </html>

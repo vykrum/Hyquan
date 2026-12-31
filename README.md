@@ -31,6 +31,7 @@ Hyquan/
 - **`src/layout/UnboundCoxel.qs`:** Orientation-agnostic occupancy-bitstring QAOA for unbound coxels with both an X-mixer + `ApplyAreaPenalty` baseline and a Hamming-weight-preserving Dicke-state + XY-mixer upgrade (`ApplyScsStep`, `PrepareDickeState`, `ApplyXYMixer`), zero-ancilla `O=`/`I=` boundary wall-support bias (`ApplyBoundaryWallBias`, `SampleUnboundCoxelRadius2BoundedXY`, `EstimateUnboundCoxel50BoundedXY`), plus radius-2 (19-qubit) and radius-4 (61-qubit, 50-hexel target) entry points.
 - **`src/layout/BaseSelector.qs`:** Parameterized Grover base-seed selector over `K * ceil(log2(M))` qubits with reversible distinctness, bounds, cyclic separation, `O(w)` ripple-borrow comparators, child-space reservation mask (`MarkSlotNotReserved`, `SampleReservedBaseSelectorSmall` at 12 qubits / `171.90k` physical qubits / `3 ms`), and required sibling-adjacency-graph checks (`SampleBaseSelectorSmall` at 12 qubits, `SampleRingBaseSelector` at 16 qubits, `EstimateBaseSelectorMedium`/`Large` at 30/42 qubits).
 - **`src/layout/MultiRoomPartition.qs`:** Binary-encoded simultaneous multi-room partitioning QAOA (2 qubits/cell for up to 4 rooms) with intra-room compactness, anti-tail 3-cell triangle reward (`ApplyTriangleCompactnessReward`, `SampleMultiRoomPartition7Compact` at 12 qubits + 4 reused ancillas / `286.96k` physical qubits / `8 ms`), and parent-child adjacency rewards (`SampleMultiRoomPartition7` at 14 qubits, ancilla-free core-fixed `SampleMultiRoomPartition7Optimized` at 12 qubits).
+- **`src/layout/DatasetLayoutQaoa.qs`:** QAOA kernels grounded directly in real Hugging Face Hywe dataset syntax (`SampleHfIssVr`, `SampleHfMicrolivingCore`, `SampleHfIssConfinedHr`, `SampleHfResidence3BrCore`) deriving area weights and parent-child links straight from `L0(Q=...)(1/...)(1.1/...)`.
 - **`src/layout/AnisotropicHygrid.qs`:** Weighted Dicke + XY-mixer QAOA for 4-staggered-squares modules (`area = 4.0`) with stagger parameter `s ∈ [0, 1]` (`SampleStaggeredSquareSweep7`, `SampleChiralStaggered7`, `EstimateStaggeredSquare19`).
 - **`src/layout/HexelChain.qs`:** Continuous non-backtracking hexel chain generator over `3 * numSteps` qubits (`SampleHexelChain5Pointy`/`Flat` at 12 qubits, `EstimateHexelChain9` at 24 qubits), guaranteeing unbroken `VR`/`HR` Hygrid paths by construction.
 
@@ -54,6 +55,7 @@ Hyquan/
 - **`cli/Program.fs`:** Minimal ~30-line CLI entrypoint accepting `--patch-in` / `--patch-out` (duplicate `Hywe` syntax parsing removed so `Hywe.Core` remains the single parser source of truth).
 - **`cli/PatchHandoff.fs`:** Zero-coupling JSON patch optimizer implementing the Step 1 (`Hywe.Core`) → Step 2 (`Hyquan`) → Step 3 (`Hywe.Core` monotonic gatekeeper) loop per the canonical public spec in **`Hywe/spec/patch-handoff/v1/`**, with exact areas, frozen borders, connectivity, and required-link preservation.
 - **`samples/sample_patch_request.json` & `samples/sample_patch_response.json`:** Working 7-cell `VR` frontier patch round-trip (`boundary 10 → 7`, `tails 2 → 0`, `connected false → true`, `2/2` links preserved).
+- **`samples/hf_hywe_presets.json`:** Real Hugging Face Hywe dataset syntax definitions (`hf-iss-vr`, `hf-microliving-vr`, `hf-iss-confined-hr`, `hf-residence3br-hr`).
 - **`tests/Tests.fs`:** **33** dependency-free F# verification tests.
 
 ## Documentation
@@ -75,6 +77,7 @@ Hyquan/
 - **Zero-Install Web App ([https://vykrum.github.io/Hyquan/](https://vykrum.github.io/Hyquan/), `docs/index.html`):**
   - **Layout Studio (SVG):** Exact `VR` + `HR` irregular Hygrid hexagon layout generator from Hywe syntax, with an optional **`Use live Q# WASM (≤3 children)`** toggle driving child-seed angles from real `SampleMultiRoomPartition7Compact()` shots.
   - **3D Massing (WASM):** Extruded isometric hex volumetric massing viewer powered by `src/massing/Massing3D.qs`.
+  - **Smart Tile (Q#):** Interactive 4-staggered-squares (`area = 4.0`) SVG morphing viewer with `stagger (s)` and `trigger` sliders, dashed `VR` Voronoi hex overlay, and a live 6-qubit `ReversibleBond` Q# WASM runner.
   - **Live Q# (WASM):** Compiles, simulates, and runs **real Azure Quantum Resource Estimation** directly in the browser via Microsoft's official `qsharp-lang@1.35.0` WASM bundle (zero Python, zero Node, zero server).
   - **Q# Circuits & RE Results:** Full summary of verified runs and Resource Estimator benchmarks (**25 real RE runs** logged).
 - **Q# Circuits (VS Code):** Open this repository in VS Code with the **Microsoft Quantum Development Kit (QDK)** extension installed, then click **Run** or **Estimate** above operations in `src/core/`, `src/layout/`, or `src/massing/`.
