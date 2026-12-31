@@ -860,6 +860,58 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         }
       }
 
+      // Wave 3 (bounded layouts / inherited footprints): fill any remaining reachable empty cells
+      // so rooms boxed in during Wave 2 don't leave unused gaps inside O= (minus I=).
+      if (blk.outer.length >= 3 || inherit) {
+        const ownerW3 = new Map();
+        for (const id of order) {
+          for (const [cx, cy] of cells[id]) ownerW3.set(key(cx, cy), id);
+        }
+        const frontier = new Map(); // nk -> [nx, ny]
+        const enqueueNeighbors = (cx, cy) => {
+          for (const [dx, dy] of offsets) {
+            const nx = cx + dx, ny = cy + dy, nk = key(nx, ny);
+            if (allowed(nx, ny) && !occ.has(nk) && !frontier.has(nk)) {
+              frontier.set(nk, [nx, ny]);
+            }
+          }
+        };
+        for (const id of order) {
+          for (const [cx, cy] of cells[id]) enqueueNeighbors(cx, cy);
+        }
+        while (frontier.size > 0) {
+          let bestKey = null, bestPt = null, bestRid = null, bestScore = -1e12;
+          for (const [nk, pt] of frontier.entries()) {
+            const [nx, ny] = pt;
+            const adjCounts = new Map();
+            let tot = 0, walls = 0;
+            for (const [dx, dy] of offsets) {
+              const ax = nx + dx, ay = ny + dy;
+              const o = ownerW3.get(key(ax, ay));
+              if (o !== undefined) { tot++; adjCounts.set(o, (adjCounts.get(o) || 0) + 1); }
+              else if (!allowed(ax, ay)) walls++;
+            }
+            if (tot === 0) continue;
+            for (const [rid, sameCnt] of adjCounts.entries()) {
+              const ratio = cells[rid].length / Math.max(1, targets[rid]);
+              // Fill pockets/corners first, favoring underfilled rooms and strong same-room contact
+              const sc = (tot + walls) * 2.0 + sameCnt * 3.0 - ratio * 4.0;
+              if (sc > bestScore) {
+                bestScore = sc; bestKey = nk; bestPt = pt; bestRid = rid;
+              }
+            }
+          }
+          if (!bestKey || !bestRid) break;
+          frontier.delete(bestKey);
+          const [bx, by] = bestPt;
+          occ.add(bestKey);
+          ownerW3.set(bestKey, bestRid);
+          cells[bestRid].push([bx, by]);
+          own[bestRid].add(bestKey);
+          enqueueNeighbors(bx, by);
+        }
+      }
+
       // Compactness polish: fill enclosed 1-cell voids + eliminate protruding 1-neighbor tails/lobes
       const ownerPre = new Map();
       const idxMapPre = new Map();
