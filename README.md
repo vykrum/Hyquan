@@ -10,12 +10,13 @@ Pure Q# exploration of quantum-native discrete spatial layout and 3D volumetric 
 Hyquan/
 ├── src/
 │   ├── core/        # Shared Hygrid geometry, axioms, IR, and pure Q# reporting
-│   ├── layout/      # 2D spatial layout QAOA, Grover base selection, and hexel chains
+│   ├── layout/      # 2D spatial layout QAOA, Grover base selection, anisotropic Hygrid, hexel chains
 │   ├── massing/     # 3D volumetric massing, daylight/wind, circulation, and Pareto frontier
+│   ├── materials/   # Reversible-bond smart-tile Hamiltonians & target bond-ratio specs
 │   └── prototypes/  # Early milestone Q# prototypes (Milestones 2–5)
 ├── cli/             # Lean .NET 11 JSON patch hand-off CLI (~30 lines + PatchHandoff.fs)
 ├── samples/         # Example Step 1 -> Step 2 -> Step 3 JSON patch request & response
-├── tests/           # Dependency-free F# verification tests (30 tests)
+├── tests/           # Dependency-free F# verification tests (33 tests)
 └── docs/            # Architecture docs + GitHub Pages web app (docs/index.html)
 ```
 
@@ -30,7 +31,11 @@ Hyquan/
 - **`src/layout/UnboundCoxel.qs`:** Orientation-agnostic occupancy-bitstring QAOA for unbound coxels with both an X-mixer + `ApplyAreaPenalty` baseline and a Hamming-weight-preserving Dicke-state + XY-mixer upgrade (`ApplyScsStep`, `PrepareDickeState`, `ApplyXYMixer`), zero-ancilla `O=`/`I=` boundary wall-support bias (`ApplyBoundaryWallBias`, `SampleUnboundCoxelRadius2BoundedXY`, `EstimateUnboundCoxel50BoundedXY`), plus radius-2 (19-qubit) and radius-4 (61-qubit, 50-hexel target) entry points.
 - **`src/layout/BaseSelector.qs`:** Parameterized Grover base-seed selector over `K * ceil(log2(M))` qubits with reversible distinctness, bounds, cyclic separation, `O(w)` ripple-borrow comparators, child-space reservation mask (`MarkSlotNotReserved`, `SampleReservedBaseSelectorSmall` at 12 qubits / `171.90k` physical qubits / `3 ms`), and required sibling-adjacency-graph checks (`SampleBaseSelectorSmall` at 12 qubits, `SampleRingBaseSelector` at 16 qubits, `EstimateBaseSelectorMedium`/`Large` at 30/42 qubits).
 - **`src/layout/MultiRoomPartition.qs`:** Binary-encoded simultaneous multi-room partitioning QAOA (2 qubits/cell for up to 4 rooms) with intra-room compactness, anti-tail 3-cell triangle reward (`ApplyTriangleCompactnessReward`, `SampleMultiRoomPartition7Compact` at 12 qubits + 4 reused ancillas / `286.96k` physical qubits / `8 ms`), and parent-child adjacency rewards (`SampleMultiRoomPartition7` at 14 qubits, ancilla-free core-fixed `SampleMultiRoomPartition7Optimized` at 12 qubits).
+- **`src/layout/AnisotropicHygrid.qs`:** Weighted Dicke + XY-mixer QAOA for 4-staggered-squares modules (`area = 4.0`) with stagger parameter `s ∈ [0, 1]` (`SampleStaggeredSquareSweep7`, `SampleChiralStaggered7`, `EstimateStaggeredSquare19`).
 - **`src/layout/HexelChain.qs`:** Continuous non-backtracking hexel chain generator over `3 * numSteps` qubits (`SampleHexelChain5Pointy`/`Flat` at 12 qubits, `EstimateHexelChain9` at 24 qubits), guaranteeing unbroken `VR`/`HR` Hygrid paths by construction.
+
+### `src/materials/` — Reversible-Bond Smart-Tile Exploration
+- **`src/materials/ReversibleBond.qs`:** 6-face switchable-bond QAOA Hamiltonian (`Orth`, `Diag1`, `Diag2` pairs) modeling staged bond release under an external trigger (`SampleSmartTileBondSwitch`, `SampleChiralStagedRelease`, `ComputeTargetBondRatios`).
 
 ### `src/prototypes/` — Early Milestone Prototypes (Milestones 2–5)
 - **`src/prototypes/HexelWalk.qs`:** Single-hexel quantum walk and measurement prototype (Milestone 2).
@@ -49,7 +54,7 @@ Hyquan/
 - **`cli/Program.fs`:** Minimal ~30-line CLI entrypoint accepting `--patch-in` / `--patch-out` (duplicate `Hywe` syntax parsing removed so `Hywe.Core` remains the single parser source of truth).
 - **`cli/PatchHandoff.fs`:** Zero-coupling JSON patch optimizer implementing the Step 1 (`Hywe.Core`) → Step 2 (`Hyquan`) → Step 3 (`Hywe.Core` monotonic gatekeeper) loop per the canonical public spec in **`Hywe/spec/patch-handoff/v1/`**, with exact areas, frozen borders, connectivity, and required-link preservation.
 - **`samples/sample_patch_request.json` & `samples/sample_patch_response.json`:** Working 7-cell `VR` frontier patch round-trip (`boundary 10 → 7`, `tails 2 → 0`, `connected false → true`, `2/2` links preserved).
-- **`tests/Tests.fs`:** **30** dependency-free F# verification tests.
+- **`tests/Tests.fs`:** **33** dependency-free F# verification tests.
 
 ## Documentation
 
@@ -62,7 +67,8 @@ Hyquan/
 - [06 — From-Scratch Q# Encodings & Hybrid Observations](docs/06-from-scratch-observations.md)
 - [07 — Milestone Summary & Cross-Repo Impact](docs/07-milestone-summary.md)
 - [08 — Usage Guide & Head-to-Head 15-Room Benchmark](docs/08-usage-and-benchmark.md)
-- [09 — End-to-End JSON Patch Hand-Off (`Hywe.Core` ↔ `Hyquan`)](docs/09-patch-handoff.md)
+- [09 — End-to-End JSON Patch Hand-Off (`Hywe.Core` ↔ Solvers)](docs/09-patch-handoff.md)
+- [10 — Anisotropic Hygrid, 4-Staggered-Squares, and Reversible Bonds](docs/10-anisotropic-staggered-and-bonds.md)
 
 ## Running & Testing
 
@@ -76,7 +82,7 @@ Hyquan/
   ```powershell
   dotnet run --project cli/Hyquan.Cli.fsproj -- --patch-in samples/sample_patch_request.json --patch-out samples/sample_patch_response.json
   ```
-- **Statevector & Axiom Verification (.NET 11):** Run all **30** dependency-free F# verification tests:
+- **Statevector & Axiom Verification (.NET 11):** Run all **33** dependency-free F# verification tests:
   ```powershell
   dotnet test tests/Hyquan.Tests.fsproj
   ```

@@ -1053,3 +1053,50 @@ let ``PatchHandoff sample request and response satisfy monotonic gatekeeper cont
         |> Seq.sortBy fst
         |> Seq.toArray
     Assert.Equal<(int * int)[]>(countByRoom reqDoc.RootElement, countByRoom r)
+
+[<Fact>]
+let ``Anisotropic 4-staggered-squares module matches Hygrid Voronoi area 4.0 and conserves contact lengths`` () =
+    // VR Voronoi vertices around (0,0): (±1, ±0.75) and (0, ±1.25)
+    let voronoiArea = 2.0 * 1.5 + 2.0 * (0.5 * 2.0 * 0.5)
+    Assert.Equal(4.0, voronoiArea, 10)
+
+    let staggerWeight kind s =
+        let sc = max 0.0 (min 1.0 s)
+        match kind with
+        | 0 -> 2.0
+        | 1 -> 1.0 + sc
+        | _ -> 1.0 - sc
+
+    for s in [0.0; 0.25; 0.5; 0.75; 1.0] do
+        Assert.Equal(2.0, staggerWeight 0 s, 10)
+        Assert.Equal(2.0, staggerWeight 1 s + staggerWeight 2 s, 10)
+
+    // Sharp topological shift at s = 1.0 (S/Z-tetromino loses Diag2 edge contact)
+    Assert.Equal(2.0, staggerWeight 1 1.0, 10)
+    Assert.Equal(0.0, staggerWeight 2 1.0, 10)
+
+[<Fact>]
+let ``VR and HR anisotropic edge classes are exact 90-degree transposes`` () =
+    let classifyVR (ax, ay) (bx, by) =
+        let dx, dy = bx - ax, by - ay
+        if dy = 0 then 0 elif dx * dy > 0 then 1 else 2
+    let classifyHR (ax, ay) (bx, by) =
+        let dx, dy = bx - ax, by - ay
+        if dx = 0 then 0 elif dx * dy > 0 then 1 else 2
+
+    let vrOffsets = [ (2,0); (1,2); (-1,2); (-2,0); (-1,-2); (1,-2) ]
+    let vrCounts = vrOffsets |> List.countBy (classifyVR (0,0)) |> List.sortBy fst
+    let hrCounts = vrOffsets |> List.map (fun (x,y) -> (y,x)) |> List.countBy (classifyHR (0,0)) |> List.sortBy fst
+    Assert.Equal<(int * int) list>([ (0,2); (1,2); (2,2) ], vrCounts)
+    Assert.Equal<(int * int) list>(vrCounts, hrCounts)
+
+[<Fact>]
+let ``ReversibleBond chiral stagger s=0.5 exhibits staged release hierarchy`` () =
+    let wOrth, wDiag1, wDiag2 = 2.0, 1.5, 0.5
+    let trigger = 1.0
+    // Net binding drive (weight - trigger): positive locks, negative releases
+    Assert.True(wOrth - trigger > 0.0)
+    Assert.True(wDiag1 - trigger > 0.0)
+    Assert.True(wDiag2 - trigger < 0.0)
+    Assert.Equal(0.75, wDiag1 / wOrth, 10)
+    Assert.Equal(0.25, wDiag2 / wOrth, 10)

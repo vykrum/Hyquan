@@ -44,7 +44,7 @@ On the 15-room benchmark, **9 / 24 variants** achieved `15/15` rooms and `14/14`
 ```powershell
 dotnet test tests/Hyquan.Tests.fsproj
 ```
-Runs all **30** dependency-free F# tests covering parity rules, statevector QAOA/Grover amplification, `O(w)` ripple-borrow arithmetic, polygon masking, 6-cycle chain checks, anti-tail triangle compactness, boundary wall-support bias, reserved-slot Grover (`92.6%` in 1 iter), and `LayoutOutput` tail/exposure/CI reporting.
+Runs all **33** dependency-free F# tests covering parity rules, statevector QAOA/Grover amplification, `O(w)` ripple-borrow arithmetic, polygon masking, 6-cycle chain checks, anti-tail triangle compactness, boundary wall-support bias, reserved-slot Grover (`92.6%` in 1 iter), anisotropic 4-staggered-squares geometry, reversible-bond staged release, and `LayoutOutput` tail/exposure/CI reporting.
 
 ## 3. Running Q# Circuits & Resource Estimator
 

@@ -236,4 +236,79 @@ namespace Hyquan.Quantum {
         }
         return FlatPatch(coords, keptEdges);
     }
+
+    // --- Anisotropic Hygrid & 4-Staggered-Squares Module Weights (area = 4.0 exact match) ---
+
+    /// Edge class for an anisotropic Hygrid / 4-staggered-squares module:
+    ///   0 = Orth   (wide orthogonal face, contact length 2.0)
+    ///   1 = Diag1  (primary diagonal pair, contact length 1.0 + stagger)
+    ///   2 = Diag2  (secondary diagonal pair, contact length 1.0 - stagger)
+    function ClassifyPointyEdge(a : PointyCoord, b : PointyCoord) : Int {
+        let (ax, ay) = a!;
+        let (bx, by) = b!;
+        let dx = bx - ax;
+        let dy = by - ay;
+        if dy == 0 {
+            return 0; // (±2, 0)
+        }
+        if dx * dy > 0 {
+            return 1; // +(1, 2) or (-1, -2)
+        }
+        return 2; // (-1, 2) or (1, -2)
+    }
+
+    /// Transposed HR edge class matching VR by an exact 90-degree swap (x, y) <-> (y, x).
+    function ClassifyFlatEdge(a : FlatCoord, b : FlatCoord) : Int {
+        let (ax, ay) = a!;
+        let (bx, by) = b!;
+        let dx = bx - ax;
+        let dy = by - ay;
+        if dx == 0 {
+            return 0; // (0, ±2)
+        }
+        if dx * dy > 0 {
+            return 1; // +(2, 1) or (-2, -1)
+        }
+        return 2; // (-2, 1) or (2, -1)
+    }
+
+    /// Contact length weight for a 4-staggered-squares module (two rows of two 1x1 squares,
+    /// area = 4.0 matching the VR/HR Hygrid Voronoi hexagon) shifted by stagger s in [0.0, 1.0]:
+    ///   s = 0.0 -> running-bond 2x2 block  (Orth 2.0, Diag1 1.0, Diag2 1.0)
+    ///   s = 0.5 -> chiral half-staggered   (Orth 2.0, Diag1 1.5, Diag2 0.5)
+    ///   s = 1.0 -> S/Z-tetromino           (Orth 2.0, Diag1 2.0, Diag2 0.0)
+    function StaggerEdgeWeight(edgeKind : Int, stagger : Double) : Double {
+        let s = if stagger < 0.0 { 0.0 } elif stagger > 1.0 { 1.0 } else { stagger };
+        if edgeKind == 0 {
+            return 2.0;
+        } elif edgeKind == 1 {
+            return 1.0 + s;
+        } else {
+            return 1.0 - s;
+        }
+    }
+
+    /// Builds (u, v, weight) edge triples for a pointy-top (VR) patch at the given stagger s.
+    function BuildAnisotropicPointyEdges(patch : PointyPatch, stagger : Double) : (Int, Int, Double)[] {
+        let (coords, edges) = patch!;
+        mutable weighted = [];
+        for (u, v) in edges {
+            let kind = ClassifyPointyEdge(coords[u], coords[v]);
+            let w = StaggerEdgeWeight(kind, stagger);
+            weighted += [(u, v, w)];
+        }
+        return weighted;
+    }
+
+    /// Builds (u, v, weight) edge triples for a flat-top (HR) patch at the given stagger s.
+    function BuildAnisotropicFlatEdges(patch : FlatPatch, stagger : Double) : (Int, Int, Double)[] {
+        let (coords, edges) = patch!;
+        mutable weighted = [];
+        for (u, v) in edges {
+            let kind = ClassifyFlatEdge(coords[u], coords[v]);
+            let w = StaggerEdgeWeight(kind, stagger);
+            weighted += [(u, v, w)];
+        }
+        return weighted;
+    }
 }
