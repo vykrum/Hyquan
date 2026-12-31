@@ -547,6 +547,8 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
       }
     }
 
+    // Canonical VR/HR neighbor offsets (Hamiltonian formulations are order-independent;
+    // spin CW/CC and start direction only matter for sequential walks, see docs/01-fixed-axioms.md).
     function neighborOffsets(flatTop) {
       return flatTop
         ? [[0,2],[-2,1],[-2,-1],[0,-2],[2,-1],[2,1]]

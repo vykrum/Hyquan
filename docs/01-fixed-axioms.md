@@ -20,3 +20,11 @@ Not everything in `Hywe.Core` needs to be quantum. The foundational geometry and
 
 - **Classical:** *What sites exist, which sites are adjacent, and what the 24 operators mean.*
 - **Quantum:** *Which base hexels are selected, which `Sqn` operators are applied at each step, how siblings entangle when competing for space, and which morphologies survive measurement.*
+
+## Why `Hyquan` Uses `VR` / `HR` (Not Full `Q24`) in Hamiltonians
+
+- **`Hywe.Core` (incremental / procedural):** Rooms grow one hexel at a time, so traversal spin (`CW` / `CC`) and starting edge (`EE`, `NE`, `NW`, ...) directly shape the layout path. The full `Q24` operator is genuinely fundamental there.
+- **`Hyquan` (simultaneous / Hamiltonian):** QAOA evaluates all cells and edges at once as an order-independent sum ($\sum w_{ij} Z_i Z_j$). Its real physical symmetries are **orientation (`VR` vs. `HR`, an exact 90° transpose)** and **face anisotropy (`Orth` vs. `Diag1` vs. `Diag2`)**—not neighbor loop order.
+- **Scoping rule:**
+  - Use **`VR` / `HR` only** in Hamiltonian / simultaneous modules (`Hygrid.qs`, `UnboundCoxel.qs`, `MultiRoomPartition.qs`, `AnisotropicHygrid.qs`, `Massing3D.qs`, `ReversibleBond.qs`, `PatchHandoff.fs`, and `docs/index.html`'s `neighborOffsets`).
+  - Keep full **`Q24`** explicitly scoped to **sequential / directional** modules (`Axioms.qs`, `HexelChain.qs`, and `src/prototypes/`) where index `0..5` encodes an explicit move direction.
