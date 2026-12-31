@@ -197,17 +197,18 @@
   </header>
 
   <main>
+    <div class="controls" style="max-width:1280px;margin:14px auto 0;padding:12px 16px;">
+      <label for="hfDatasetSelect" style="margin-top:0;">Active Dataset Item (<a href="https://huggingface.co/datasets/vykrum/hywe-spatial-dataset" target="_blank" rel="noopener">vykrum/hywe-spatial-dataset</a>) <span id="hfBadge" style="font-weight:400;color:#64748b;font-size:11.5px;margin-left:6px;"></span></label>
+      <div class="row" style="margin-top:4px;">
+        <select id="hfDatasetSelect" style="flex:1;min-width:260px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;" onchange="onSelectHfDataset(this.value)">
+          <option value="">Loading items from Hugging Face dataset...</option>
+        </select>
+        <span id="hfActiveMeta" style="font-size:12px;color:#475569;font-family:ui-monospace,Consolas,monospace;"></span>
+      </div>
+    </div>
+
     <section id="panel-studio" class="panel active">
       <div class="controls">
-        <label>Presets (HF Dataset &bull; Real Hywe Syntax)</label>
-        <div class="presets">
-          <button onclick="setPreset('hf-iss-vr')">HF: ISS Radial (VRCCNE, 5 spaces)</button>
-          <button onclick="setPreset('hf-microliving-vr')">HF: Micro-Living Hub (VRCCNE, 9 spaces)</button>
-          <button onclick="setPreset('hf-iss-confined-hr')">HF: ISS Confined Hex (HRCCNW, O= bounded)</button>
-          <button onclick="setPreset('hf-residence3br-hr')">HF: 3BR Residence (HRCCNW, 15 spaces)</button>
-          <button onclick="setPreset('island')">Bounded Island (O= &amp; I=)</button>
-          <button onclick="setPreset('multilevel')">Multi-Level (L0 &rarr; L1 Inheritance)</button>
-        </div>
         <label for="spec">Hywe Syntax Input</label>
         <textarea id="spec"></textarea>
         <div class="row">
@@ -247,11 +248,15 @@
 
     <section id="panel-massing" class="panel">
       <div class="controls">
-        <label>3D Volumetric Massing Viewer (Isometric Hex Extrusions &bull; Powered by <code>src/massing/Massing3D.qs</code>)</label>
+        <label>3D Volumetric Massing Viewer (Real Multi-Level Buildings from <code>vykrum/hywe-spatial-dataset</code> &bull; <code>src/massing/DatasetMassing.qs</code>)</label>
         <div class="row" style="margin-top:0;">
-          <select id="massingPreset" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;">
-            <option value="3l4" selected>3-Story Stepped Quad Tower (12q, targets [4, 3, 2])</option>
-            <option value="2l7">2-Story Hexagonal Tower (14q, targets [5, 3])</option>
+          <select id="massingPreset" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;" onchange="window.renderMassing3DSample()">
+            <option value="hf-symphony" selected>HF: Symphony Hall (3L, 12q, areas [530, 534, 334] &rarr; [4, 4, 3])</option>
+            <option value="hf-hospital">HF: Pavilion Hospital (3L, 12q, areas [165, 743, 643] &rarr; [1, 4, 3])</option>
+            <option value="hf-farm">HF: Hydroponic Farm (3L, 12q, areas [230, 228, 217] &rarr; [4, 4, 4])</option>
+            <option value="hf-res6br">HF: 6BR Residence (2L, 14q, areas [1420, 1315] &rarr; [6, 6])</option>
+            <option value="3l4">Toy: 3-Story Stepped Quad (12q, targets [4, 3, 2])</option>
+            <option value="2l7">Toy: 2-Story Hex Tower (14q, targets [5, 3])</option>
           </select>
           <select id="massingArchetype" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;">
             <option value="compact" selected>Compact Tower (wComp=1.5, wOh=3.5)</option>
@@ -412,6 +417,134 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
     function setPreset(key) {
       document.getElementById('spec').value = PRESETS[key];
       generate();
+    }
+
+    // Live Hugging Face dataset loader -> populates dropdown & generates on selection
+    let HF_ITEMS = [
+      { label: 'International Space Station (1L, 5 spaces, Infrastructure)', definition: PRESETS['hf-iss-vr'] },
+      { label: 'Modular Micro-Living Collective (1L, 10 spaces, Residential)', definition: PRESETS['hf-microliving-vr'] },
+      { label: 'International Space Station - Confined (1L, 5 spaces, Space Station)', definition: PRESETS['hf-iss-confined-hr'] },
+      { label: 'Residence with 3 Bedrooms (1L, 15 spaces, Residential)', definition: PRESETS['hf-residence3br-hr'] }
+    ];
+
+    function populateHfDropdown(items, statusText) {
+      HF_ITEMS = items;
+      const sel = document.getElementById('hfDatasetSelect');
+      const badge = document.getElementById('hfBadge');
+      if (!sel) return;
+      sel.innerHTML = items.map((it, idx) =>
+        `<option value="${idx}">${it.label.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</option>`
+      ).join('');
+      if (badge) badge.textContent = statusText;
+      if (items.length > 0) {
+        sel.value = '0';
+        onSelectHfDataset('0');
+      }
+    }
+
+    function parseHfLevelsForMassing(definition) {
+      const blocks = definition.split(/(?=L\d+\()/g).filter(b => /^L\d+\(/.test(b));
+      if (!blocks.length) {
+        return { ori: 'VR', sqn: 'VRCCNE', levelAreas: [100], levels: 1 };
+      }
+      const qMatch = blocks[0].match(/Q=([A-Z0-9]+)/i);
+      const sqn = qMatch ? qMatch[1].toUpperCase() : 'VRCCNE';
+      const ori = sqn.startsWith('H') ? 'HR' : 'VR';
+      const levelAreas = blocks.map(b => {
+        const ms = [...b.matchAll(/\((\d+(?:\.\d+)*)\/(\d+)\/([^)]+)\)/g)];
+        const sum = ms.reduce((acc, m) => acc + parseInt(m[2], 10), 0);
+        return Math.max(1, sum);
+      });
+      // Cap displayed levels at 4 so browser WASM stays responsive (<=16q)
+      const shown = levelAreas.slice(0, 4);
+      return { ori, sqn, levelAreas: shown, totalLevels: levelAreas.length, levels: shown.length };
+    }
+
+    function applyHfItemToMassing(item) {
+      const parsed = parseHfLevelsForMassing(item.definition);
+      const n = parsed.levels >= 3 ? 4 : 7;
+      const maxArea = Math.max(...parsed.levelAreas, 1);
+      const targets = parsed.levelAreas.map(a => Math.max(1, Math.min(n, Math.round(n * a / maxArea))));
+      const preview = [];
+      for (let z = 0; z < parsed.levels; z++) {
+        for (let i = 0; i < n; i++) preview.push(i < targets[z] ? 1 : 0);
+      }
+
+      const vr4 = [[0,0],[2,0],[1,2],[-1,2]];
+      const hr4 = [[0,0],[0,2],[2,1],[2,-1]];
+      const vr7 = [[0,0],[2,0],[1,2],[-1,2],[-2,0],[-1,-2],[1,-2]];
+      const hr7 = [[0,0],[0,2],[2,1],[2,-1],[0,-2],[-2,-1],[-2,1]];
+      const e4 = [[0,1],[1,2],[2,3],[0,2]];
+      const e7 = [[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,2],[2,3],[3,4],[4,5],[5,6],[6,1]];
+
+      MASSING_COORDS['hf-active'] = n === 4 ? (parsed.ori === 'HR' ? hr4 : vr4) : (parsed.ori === 'HR' ? hr7 : vr7);
+      MASSING_EDGES['hf-active'] = n === 4 ? e4 : e7;
+      MASSING_LEVELS['hf-active'] = parsed.levels;
+      MASSING_TARGETS['hf-active'] = targets;
+      MASSING_ORI['hf-active'] = parsed.ori;
+      MASSING_PREVIEW['hf-active'] = preview;
+      MASSING_META['hf-active'] = {
+        name: item.label,
+        areas: parsed.levelAreas
+      };
+
+      const sel = document.getElementById('massingPreset');
+      if (sel) {
+        let opt = sel.querySelector('option[value="hf-active"]');
+        if (!opt) {
+          opt = document.createElement('option');
+          opt.value = 'hf-active';
+          sel.insertBefore(opt, sel.firstChild);
+        }
+        const suffix = parsed.totalLevels > parsed.levels ? ` (first ${parsed.levels} of ${parsed.totalLevels}L)` : '';
+        opt.textContent = `Active HF: ${item.label.slice(0, 44)}${suffix} → [${targets.join(', ')}]`;
+        sel.value = 'hf-active';
+      }
+      if (typeof window.renderMassing3DSample === 'function') {
+        window.renderMassing3DSample();
+      }
+    }
+
+    window.onSelectHfDataset = function(idxStr) {
+      const idx = parseInt(idxStr, 10);
+      if (Number.isNaN(idx) || !HF_ITEMS[idx]) return;
+      const item = HF_ITEMS[idx];
+      // 1. Update Layout Studio + generate immediately
+      document.getElementById('spec').value = item.definition;
+      const metaEl = document.getElementById('hfActiveMeta');
+      const parsed = parseHfLevelsForMassing(item.definition);
+      if (metaEl) metaEl.textContent = `${parsed.sqn} (${parsed.ori}) • ${parsed.totalLevels}L`;
+      generate();
+      // 2. Sync 3D Massing (exact VR/HR Hygrid irregular hexagons)
+      applyHfItemToMassing(item);
+      // 3. Sync Live Q# (WASM) tab source without leaving the current tab
+      if (typeof window.sendSyntaxToQSharp === 'function') {
+        window.sendSyntaxToQSharp(true);
+      }
+      // 4. Refresh Smart Tile status to reflect active HF orientation
+      if (typeof window.renderSmartTile === 'function') {
+        window.renderSmartTile();
+      }
+    };
+
+    async function loadHfDataset() {
+      const url = 'https://datasets-server.huggingface.co/rows?dataset=vykrum/hywe-spatial-dataset&config=default&split=train&offset=0&length=100';
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const items = (data.rows || [])
+          .map(w => w.row)
+          .filter(r => r && typeof r.definition === 'string' && r.definition.trim().length > 0)
+          .map(r => ({
+            label: `${r.explorationDescription || 'Untitled'} (${r.levelsCount || 1}L, ${r.spacesCount || '?'} spaces, ${r.typology || 'Layout'})`,
+            definition: r.definition.trim()
+          }));
+        if (items.length === 0) throw new Error('Empty dataset response');
+        populateHfDropdown(items, `• ${items.length} live items loaded`);
+      } catch (err) {
+        populateHfDropdown(HF_ITEMS, `• offline fallback (${HF_ITEMS.length} cached items)`);
+      }
     }
 
     function neighborOffsets(flatTop) {
@@ -1490,30 +1623,73 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
 
     // --- 3D Volumetric Massing Viewer (Isometric Hex Extrusion + Live Q# WASM) ---
     const MASSING_COORDS = {
-      '3l4': [[0, 0], [2, 0], [1, 2], [-1, 2]],
-      '2l7': [[0, 0], [2, 0], [1, 2], [-1, 2], [-2, 0], [-1, -2], [1, -2]]
+      'hf-symphony': [[0, 0], [2, 0], [1, 2], [-1, 2]],
+      'hf-hospital': [[0, 0], [2, 0], [1, 2], [-1, 2]],
+      'hf-farm':     [[0, 0], [2, 0], [1, 2], [-1, 2]],
+      'hf-res6br':   [[0, 0], [0, 2], [2, 1], [2, -1], [0, -2], [-2, -1], [-2, 1]],
+      '3l4':         [[0, 0], [2, 0], [1, 2], [-1, 2]],
+      '2l7':         [[0, 0], [2, 0], [1, 2], [-1, 2], [-2, 0], [-1, -2], [1, -2]]
     };
     const MASSING_EDGES = {
-      '3l4': [[0,1],[1,2],[2,3],[0,2]],
-      '2l7': [[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,2],[2,3],[3,4],[4,5],[5,6],[6,1]]
+      'hf-symphony': [[0,1],[1,2],[2,3],[0,2]],
+      'hf-hospital': [[0,1],[1,2],[2,3],[0,2]],
+      'hf-farm':     [[0,1],[1,2],[2,3],[0,2]],
+      'hf-res6br':   [[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,2],[2,3],[3,4],[4,5],[5,6],[6,1]],
+      '3l4':         [[0,1],[1,2],[2,3],[0,2]],
+      '2l7':         [[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,2],[2,3],[3,4],[4,5],[5,6],[6,1]]
     };
-    const MASSING_LEVELS = { '3l4': 3, '2l7': 2 };
+    const MASSING_LEVELS = {
+      'hf-symphony': 3, 'hf-hospital': 3, 'hf-farm': 3, 'hf-res6br': 2,
+      '3l4': 3, '2l7': 2
+    };
+    const MASSING_TARGETS = {
+      'hf-symphony': [4, 4, 3],
+      'hf-hospital': [1, 4, 3],
+      'hf-farm':     [4, 4, 4],
+      'hf-res6br':   [6, 6],
+      '3l4':         [4, 3, 2],
+      '2l7':         [5, 3]
+    };
+    const MASSING_META = {
+      'hf-symphony': { name: 'Center for Performing Arts & Symphony Hall', areas: [530, 534, 334] },
+      'hf-hospital': { name: 'Pavilion Hospital & Surgical Stack', areas: [165, 743, 643] },
+      'hf-farm':     { name: 'Vertical Hydroponic Farm', areas: [230, 228, 217] },
+      'hf-res6br':   { name: 'Residence with Six Bedrooms', areas: [1420, 1315] }
+    };
+    const MASSING_PREVIEW = {
+      'hf-symphony': [1,1,1,1, 1,1,1,1, 1,1,1,0],
+      'hf-hospital': [1,0,0,0, 1,1,1,1, 1,1,1,0],
+      'hf-farm':     [1,1,1,1, 1,1,1,1, 1,1,1,1],
+      'hf-res6br':   [1,1,1,1,1,1,0, 1,1,1,1,1,1,0],
+      '3l4':         [1,1,1,1, 1,1,1,0, 1,0,1,0],
+      '2l7':         [1,1,1,1,1,0,0, 1,1,1,0,0,0,0]
+    };
+
+    const MASSING_ORI = {
+      'hf-symphony': 'VR', 'hf-hospital': 'VR', 'hf-farm': 'VR', 'hf-res6br': 'HR',
+      '3l4': 'VR', '2l7': 'VR'
+    };
+
+    // Exact Hygrid Voronoi irregular hexagon vertices (area = 4.0):
+    //   VR (pointy-top, neighbors (±2,0), (±1,±2)): orth edge 1.50, diag edge sqrt(1.25) ≈ 1.118
+    //   HR (flat-top,   neighbors (0,±2), (±2,±1)): exact 90° transpose
+    const HYGRID_HEX_VR = [[0,-1.25],[1,-0.75],[1,0.75],[0,1.25],[-1,0.75],[-1,-0.75]];
+    const HYGRID_HEX_HR = [[1.25,0],[0.75,1],[-0.75,1],[-1.25,0],[-0.75,-1],[0.75,-1]];
 
     function renderIsometricMassingSvg(presetKey, occ) {
       const coords = MASSING_COORDS[presetKey];
       const edges = MASSING_EDGES[presetKey];
       const levels = MASSING_LEVELS[presetKey];
+      const ori = MASSING_ORI[presetKey] || 'VR';
+      const hexVerts = ori === 'HR' ? HYGRID_HEX_HR : HYGRID_HEX_VR;
       const n = coords.length;
-      const hexR = 32, isoY = 0.56, floorH = 38;
-      const project = (gx, gy, z) => {
-        const px = 260 + gx * hexR * 0.96 - gy * 4;
-        const py = 240 - gy * hexR * 0.62 * isoY - z * floorH;
-        return [px, py];
-      };
-      const topVerts = (gx, gy, z) => {
-        const [cx, cy] = project(gx, gy, z);
-        return [[0,-1.5],[1,-0.5],[1,0.5],[0,1.5],[-1,0.5],[-1,-0.5]].map(([vx, vy]) => [cx + vx * hexR * 0.58, cy + vy * hexR * 0.58 * isoY]);
-      };
+      const scale = 28, skewX = -0.22, isoY = 0.62, floorH = 38;
+      // Single linear projection for BOTH centers and vertices -> zero gaps, exact Hygrid tiling
+      const project = (gx, gy, z) => [
+        260 + (gx + gy * skewX) * scale,
+        240 - gy * scale * isoY - z * floorH
+      ];
+      const topVerts = (gx, gy, z) => hexVerts.map(([vx, vy]) => project(gx + vx, gy + vy, z));
       const polyStr = pts => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 
       let total = 0, overhangs = 0, sharedH = 0, sharedV = 0, footprint = 0;
@@ -1546,27 +1722,37 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
         const top = topVerts(item.gx, item.gy, item.z + 1);
         const bot = topVerts(item.gx, item.gy, item.z);
         const [cTop, cDark, cMid] = item.isOh ? ['#f87171', '#b91c1c', '#dc2626'] : levelColors[item.z % levelColors.length];
-        // Front 3 visible side faces: edges (1-2), (2-3), (3-4)
-        for (const [a, b, fill] of [[1, 2, cMid], [2, 3, cDark], [3, 4, cMid]]) {
-          svgBody += `<polygon points="${polyStr([top[a], top[b], bot[b], bot[a]])}" fill="${fill}" stroke="#ffffff" stroke-width="0.8" />`;
+        // Render only front-facing walls (outward normal pointing toward viewer: screen +Y)
+        const [tcx, tcy] = project(item.gx, item.gy, item.z + 1);
+        for (let k = 0; k < 6; k++) {
+          const nk = (k + 1) % 6;
+          const midY = 0.5 * (top[k][1] + top[nk][1]);
+          if (midY >= tcy - 1) {
+            const dx = top[nk][0] - top[k][0];
+            const fill = Math.abs(dx) < 8 ? cDark : (dx < 0 ? cMid : cDark);
+            svgBody += `<polygon points="${polyStr([top[k], top[nk], bot[nk], bot[k]])}" fill="${fill}" stroke="#ffffff" stroke-width="0.8" />`;
+          }
         }
         svgBody += `<polygon points="${polyStr(top)}" fill="${cTop}" stroke="#ffffff" stroke-width="1" />`;
-        const [lx, ly] = project(item.gx, item.gy, item.z + 1);
+        const [lx, ly] = [tcx, tcy];
         svgBody += `<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" text-anchor="middle" font-size="9" font-family="ui-monospace,Consolas,monospace" fill="#fff" font-weight="600">L${item.z}</text>`;
       }
       const sideFaces = 6 * total - 2 * sharedH;
       const roofFaces = total - sharedV;
       const sv = total > 0 ? ((sideFaces + roofFaces) / total).toFixed(2) : '0.00';
-      document.getElementById('massingSvgWrap').innerHTML = `<svg viewBox="0 0 520 340" width="520" height="340" xmlns="http://www.w3.org/2000/svg"><rect width="520" height="340" fill="#f8fafc"/>${svgBody}<text x="14" y="326" font-size="11" font-family="ui-monospace,Consolas,monospace" fill="#475569">Blue=L0  Teal=L1  Amber=L2  Red=Unsupported overhang</text></svg>`;
+      document.getElementById('massingSvgWrap').innerHTML = `<svg viewBox="0 0 520 340" width="520" height="340" xmlns="http://www.w3.org/2000/svg"><rect width="520" height="340" fill="#f8fafc"/>${svgBody}<text x="14" y="326" font-size="11" font-family="ui-monospace,Consolas,monospace" fill="#475569">${ori} Hygrid irregular hex (area=4.0)  •  Blue=L0  Teal=L1  Amber=L2  Red=Overhang</text></svg>`;
       document.getElementById('massingMetrics').textContent =
-        `Voxels: ${total} • Footprint: ${footprint} • Levels: ${levels} • Overhangs: ${overhangs} • Side faces: ${sideFaces} • Roof faces: ${roofFaces} • S/V ratio: ${sv}`;
+        `Orientation: ${ori} • Voxels: ${total} • Footprint: ${footprint} • Levels: ${levels} • Overhangs: ${overhangs} • Side faces: ${sideFaces} • Roof faces: ${roofFaces} • S/V ratio: ${sv}`;
     }
 
     window.renderMassing3DSample = () => {
       const key = document.getElementById('massingPreset').value;
-      const occ = key === '3l4' ? [1,1,1,1, 1,1,1,0, 1,0,1,0] : [1,1,1,1,1,0,0, 1,1,1,0,0,0,0];
+      const occ = MASSING_PREVIEW[key];
       renderIsometricMassingSvg(key, occ);
-      document.getElementById('massingStatus').textContent = `Showing ideal zero-overhang stepped ${key.toUpperCase()} preview.`;
+      const meta = MASSING_META[key];
+      document.getElementById('massingStatus').textContent = meta
+        ? `HF Dataset: ${meta.name} — real level areas [${meta.areas.join(', ')}] scaled to targets [${MASSING_TARGETS[key].join(', ')}].`
+        : `Showing ideal zero-overhang stepped ${key.toUpperCase()} preview.`;
     };
 
     const PARETO_WEIGHTS = {
@@ -1606,8 +1792,8 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
     operation SampleMassing() : Int[] {
         let n = ${MASSING_COORDS[key].length};
         let levels = ${MASSING_LEVELS[key]};
-        let targets = ${key === '3l4' ? '[4, 3, 2]' : '[5, 3]'};
-        let edges = ${key === '3l4' ? '[(0,1),(1,2),(2,3),(0,2)]' : '[(0,1),(0,2),(0,3),(0,4),(0,5),(0,6),(1,2),(2,3),(3,4),(4,5),(5,6),(6,1)]'};
+        let targets = [${MASSING_TARGETS[key].join(', ')}];
+        let edges = [${MASSING_EDGES[key].map(([a,b]) => `(${a},${b})`).join(',')}];
         let wComp = ${w.wComp.toFixed(1)};
         let wVert = ${w.wVert.toFixed(1)};
         let wOh = ${w.wOh.toFixed(1)};
@@ -1810,7 +1996,7 @@ namespace Hyquan.SmartTileLive {
     window.renderSmartTile();
 
     // --- Generate real runnable Q# QAOA code directly from the active Hywe syntax (HF dataset) ---
-    window.sendSyntaxToQSharp = function() {
+    window.sendSyntaxToQSharp = function(stayOnTab) {
       const raw = document.getElementById('spec').value || '';
       const qMatch = raw.match(/Q=([A-Z0-9]+)/i);
       const sqn = qMatch ? qMatch[1].toUpperCase() : 'VRCCNE';
@@ -1887,10 +2073,13 @@ namespace Hyquan.FromHyweSyntax {
     }
 }`;
       document.getElementById('qsCode').value = qsharp;
-      const entryInput = document.getElementById('entryExpr') || document.getElementById('qsEntry');
+      const entryInput = document.getElementById('qsExpr') || document.getElementById('entryExpr');
       if (entryInput) entryInput.value = 'Hyquan.FromHyweSyntax.RunLayoutQaoa()';
-      showTab('wasm');
+      if (!stayOnTab) showTab('wasm');
     };
+
+    // Initialize after all tab constants & renderers are defined
+    loadHfDataset();
   </script>
 </body>
 </html>

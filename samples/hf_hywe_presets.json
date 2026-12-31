@@ -1,10 +1,12 @@
 {
-  "source": "Hugging Face Hywe Dataset (exact L0 Hywe syntax definitions)",
+  "source": "https://huggingface.co/datasets/vykrum/hywe-spatial-dataset",
   "records": [
     {
       "id": "hf-iss-vr",
       "label": "HF: ISS Radial (VR)",
       "typology": "Infrastructure",
+      "scale": "Layout",
+      "levelsCount": 1,
       "orientation": "VR",
       "sqn": "VRCCNE",
       "spacesCount": 5,
@@ -14,17 +16,21 @@
     {
       "id": "hf-microliving-vr",
       "label": "HF: Micro-Living Hub (VR)",
-      "typology": "Residential / Co-living",
+      "typology": "Residential",
+      "scale": "Layout",
+      "levelsCount": 1,
       "orientation": "VR",
       "sqn": "VRCCNE",
-      "spacesCount": 9,
+      "spacesCount": 10,
       "bounded": false,
       "definition": "L0(Q=VRCCNE/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/35/CommunalKitchen)(1.1/30/CoworkingLounge)(1.1.1/12/MicroPodA)(1.1.2/12/MicroPodB)(1.1.3/12/MicroPodC)(1.1.4/12/MicroPodD)(1.1.5/12/MicroPodE)(1.1.6/12/MicroPodF)(1.2/18/LaundryHub)"
     },
     {
       "id": "hf-iss-confined-hr",
       "label": "HF: ISS Confined Hex (HR)",
-      "typology": "Infrastructure (Bounded O=)",
+      "typology": "Space Station",
+      "scale": "Layout",
+      "levelsCount": 1,
       "orientation": "HR",
       "sqn": "HRCCNW",
       "spacesCount": 5,
@@ -35,11 +41,85 @@
       "id": "hf-residence3br-hr",
       "label": "HF: 3BR Residence (HR)",
       "typology": "Residential",
+      "scale": "Layout",
+      "levelsCount": 1,
       "orientation": "HR",
       "sqn": "HRCCNW",
       "spacesCount": 15,
       "bounded": false,
       "definition": "L0(Q=HRCCNW/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/12/Foyer)(1.1/12/Living)(1.1.1/18/Dining)(1.1.1.1/15/Kitchen)(1.1.1.1.1/6/Utility)(1.1.1.2/14/Bed-1)(1.1.1.2.1/8/Bath-1)(1.1.1.3/18/Bed-2)(1.1.1.3.1/10/Closet-2)(1.1.1.3.1.1/10/Bath-2)(1.1.1.4/18/Bed-3)(1.1.1.4.1/11/Closet-3)(1.1.1.4.2/10/Bath-3)(1.1.2/12/Staircase)(1.2/12/Study)"
+    }
+  ],
+  "multiLevelRecords": [
+    {
+      "id": "hf-residence-6br-2l",
+      "label": "HF: Residence with Six Bedrooms (2L, HR)",
+      "typology": "Residential",
+      "scale": "Building",
+      "levelsCount": 2,
+      "spacesCount": 30,
+      "levelAreas": [1420, 1315],
+      "definition": "L0(Q=HRCWNW/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/25/Foyer)(1.1/300/Living)(1.2/250/Dining)(1.2.1/250/Kitchen)(1.2.1.1/30/Store)(1.2.2/200/Guest)(1.2.2.1/25/Bath)(1.2.3/250/Master)(1.2.3.1/30/Bath)(1.2.4/20/Powder)(1.3/40/Staircase)L1(Q=HRCWNW/L=3/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/40/Staircase)(1.1/300/Family)(1.1.1/200/Bed 1)(1.1.1.1/25/Bath)(1.1.2/250/Bed 2)(1.1.2.1/30/Bath)(1.1.3/75/Study)(1.1.3.1/175/Bed 3)(1.1.3.1.1/20/Bath)(1.1.3.2/200/Bed 4)"
+    },
+    {
+      "id": "hf-pavilion-hospital-3l",
+      "label": "HF: Pavilion Hospital & Surgical Stack (3L, VR)",
+      "typology": "Healthcare",
+      "scale": "Building",
+      "levelsCount": 3,
+      "spacesCount": 19,
+      "levelAreas": [165, 743, 643],
+      "definition": "L0(Q=VRCCNE/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/30/AmbulanceDrop)(1.1/40/EmergencyTriage)(1.1.1/35/OutpatientWaiting)(1.1.2/15/PublicStairCore)(1.2/25/Radiology)(1.3/20/Pharmacy)L1(Q=VRCCNE/L=3/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/125/CentralLobby)(1.1/130/ConsultationA)(1.1.1/115/SterileElevatorCore)(1.2/130/ConsultationB)(1.3/125/DaySurgery)(1.4/118/StaffLounge)L2(Q=VRCCNE/L=6/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/125/AirLockLobby)(1.1/135/OperatingSuite1)(1.2/135/OperatingSuite2)(1.3/128/ICUWard)(1.4/120/SterileStorage)"
+    },
+    {
+      "id": "hf-symphony-hall-3l",
+      "label": "HF: Center for Performing Arts & Symphony Hall (3L, VR, O=/I=)",
+      "typology": "Institutional",
+      "scale": "Building",
+      "levelsCount": 3,
+      "spacesCount": 26,
+      "levelAreas": [530, 534, 334],
+      "definition": "L0(Q=VRCCNE/L=0/W=45/H=45/X=0/E=0/B=0/O=0,0,45,0,45,35,35,45,0,45/I=18,18,27,18,27,27,18,27)(1/100/RiverfrontPortico)(1.1/130/GrandCascadingFoyer)(1.1.1/50/BoxOffice)(1.1.2/70/ChampagneBar)(1.2/90/StageDoorDock)(1.2.1/50/ArtistGreenRoom)(1.2.2/40/InstrumentVault)L1(Q=VRCCNE/L=3/W=45/H=45/X=0/E=0/B=0/O=0,0,45,0,45,35,35,45,0,45/I=18,18,27,18,27,27,18,27)(1/80/AcousticSoundLock)(1.1/190/ConcertHallParquet)(1.1.1/70/ProsceniumStage)(1.1.2/50/OrchestraPit)(1.2/60/BackstageWings)(1.2.1/44/ChoirRehearsal)(1.2.2/40/SoundBroadcastSuite)L2(Q=VRCCNE/L=6/W=45/H=45/X=0/E=0/B=0/O=0,0,45,0,45,35,35,45,0,45/I=18,18,27,18,27,27,18,27/T=4)(1/70/BalconyPromenade)(1.1/100/DressCircleTiers)(1.1.1/44/RoyalBox)(1.2/60/ConservatorySalon)(1.2.1/32/EnsembleStudio)(1.2.2/28/SoloPracticeCell)"
+    },
+    {
+      "id": "hf-hydroponic-farm-3l",
+      "label": "HF: Vertical Hydroponic Farm (3L, VR)",
+      "typology": "Commercial",
+      "scale": "Building",
+      "levelsCount": 3,
+      "spacesCount": 22,
+      "levelAreas": [230, 228, 217],
+      "definition": "L0(Q=VRCCNE/L=0/W=42/H=42/X=1/E=0/B=0/O=/I=)(1/45/LogisticsDispatchCore)(1.1/55/AutomatedColdStorage)(1.1.1/30/InboundFreightBay)(1.1.2/25/SortingConveyor)(1.2/35/HeritageSeedVault)(1.3/40/PublicMarketColonnade)L1(Q=VRCCNE/L=3/W=42/H=42/X=1/E=0/B=0/O=/I=)(1/40/HarvestHub)(1.1/70/VerticalHydroponicRacks)(1.1.1/30/MicrogreenNursery)(1.1.2/25/NutrientDosingCenter)(1.2/35/RoboticPackagingFloor)(1.3/28/TissueCultureCleanroom)L2(Q=VRCCNE/L=6/W=42/H=42/X=1/E=0/B=0/O=/I=/T=4)(1/35/InnovationAtrium)(1.1/40/PlantGenomicsLab)(1.1.1/22/SpectrometrySuite)(1.2/45/FarmToTableBistro)(1.2.1/25/CulinaryTestKitchen)(1.3/50/ClimateGlasshouseDome)"
+    },
+    {
+      "id": "hf-embassy-chancery-4l",
+      "label": "HF: Vertical Diplomatic Chancery (4L, VR)",
+      "typology": "Institutional",
+      "scale": "Building",
+      "levelsCount": 4,
+      "spacesCount": 31,
+      "levelAreas": [805, 798, 768, 775],
+      "definition": "L0(Q=VRCWNW/L=0/W=38/H=38/X=1/E=0/B=0/O=/I=)(1/140/ChanceryGuardPost)(1.1/155/PublicVisaConcourse)(1.1.1/120/BiometricScanning)(1.1.2/125/ConsularInterviewBooth)(1.2/130/SecureAirlockVestibule)(1.3/135/MemorialCourtyard)L1(Q=VRCWNW/L=3/W=38/H=38/X=1/E=0/B=0/O=/I=)(1/140/DiplomaticReceptionCore)(1.1/150/GrandTreatyHall)(1.1.1/125/BilateralChamber)(1.2/135/PressBriefingTheater)(1.3/130/EnvoyDiningSalon)(1.3.1/118/CateringPantry)L2(Q=VRCCNW/L=6/W=38/H=38/X=1/E=0/B=0/O=/I=)(1/135/SecureCorridor)(1.1/140/SituationRoom)(1.1.1/125/CyberOperationsCenter)(1.2/130/SCIFEncryptedVault)(1.2.1/118/CryptographicCore)(1.3/120/TacticalArmory)L3(Q=VRCCWW/L=9/W=38/H=38/X=1/E=0/B=0/O=/I=/T=3.5)(1/130/ResidenceRotunda)(1.1/140/AmbassadorSalon)(1.1.1/125/FormalLibrary)(1.2/135/FamilyLivingQuarters)(1.2.1/120/PrivateDormitory)(1.3/125/SecureSkyGarden)"
+    },
+    {
+      "id": "hf-surgical-tower-4l",
+      "label": "HF: Surgical Hospital & Research Tower (4L, VR)",
+      "typology": "Healthcare",
+      "scale": "Building",
+      "levelsCount": 4,
+      "spacesCount": 40,
+      "levelAreas": [325, 231, 212, 166],
+      "definition": "L0(Q=VRCCNE/L=0/W=40/H=40/X=1/E=0/B=0/O=/I=)(1/45/AmbulanceSplay)(1.1/35/EmergencyTriage)(1.1.1/30/TraumaBay)(1.1.2/28/Resuscitation)(1.2/40/DiagnosticImaging)(1.2.1/25/CTScan)(1.2.2/25/MRISuite)(1.3/50/PublicAtrium)(1.3.1/20/Pharmacy)(1.3.2/22/OutpatientClinics)L1(Q=VRCCNE/L=3/W=40/H=40/X=1/E=0/B=0/O=/I=)(1/35/SurgicalConcourse)(1.1/25/PreOpHolding)(1.2/25/PACURecovery)(1.3/30/SterileScrub)(1.3.1/32/GeneralOR)(1.3.2/32/OrthopedicOR)(1.3.3/35/CardioThoracicOR)(1.3.4/22/SterileSupplyVault)L2(Q=VRCCNE/L=6/W=40/H=40/X=1/E=0/B=0/O=/I=)(1/40/CentralNurseCore)(1.1/24/ICUPodAlpha)(1.1.1/16/IsolationPod1)(1.1.2/16/IsolationPod2)(1.2/24/ICUPodBeta)(1.2.1/16/IsolationPod3)(1.2.2/16/IsolationPod4)(1.3/30/StepDownRehab)(1.4/22/FamilySanctuary)L3(Q=VRCCNE/L=9/W=40/H=40/X=1/E=0/B=0/O=/I=/T=3.5)(1/35/ResearchColloquium)(1.1/30/GenomicSequencing)(1.2/28/Bioinformatics)(1.3/25/CryoArchives)(1.4/30/ExecutiveBoardroom)(1.4.1/18/DeanSuite)"
+    },
+    {
+      "id": "hf-thirteen-story-14l",
+      "label": "HF: Thirteen Story Tower (14L, VR)",
+      "typology": "Office",
+      "scale": "Building",
+      "levelsCount": 14,
+      "spacesCount": 40,
+      "levelAreas": [245, 285, 271, 263, 357, 290, 282, 246, 313, 266, 278, 311, 258, 75],
+      "definition": "L0(Q=VRCCNE/L=0/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/85/<Arch>)(1.2/85/<Echo>)L1(Q=VRCCNE/L=3/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/92/<Buzz>)(1.2/118/<Guard>)L2(Q=VRCCNE/L=6/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/107/<Nect>)(1.2/89/<Guard>)L3(Q=VRCCNE/L=9/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/77/<Veil>)(1.2/111/<Nect>)L4(Q=VRCCNE/L=12/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/137/<Hex>)(1.2/145/<Hive>)L5(Q=VRCCNE/L=15/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/117/<Dock>)(1.2/98/<Echo>)L6(Q=VRCCNE/L=18/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/113/<Core>)(1.2/94/<Cell>)L7(Q=VRCCNE/L=21/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/79/<Drone>)(1.2/92/<Link>)L8(Q=VRCCNE/L=24/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/118/<Dawn>)(1.2/120/<Brood>)L9(Q=VRCCNE/L=27/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/91/<Arch>)(1.2/100/<Path>)L10(Q=VRCCNE/L=30/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/127/<Comb>)(1.2/76/<Cell>)L11(Q=VRCCNE/L=33/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/137/<Comb>)(1.2/99/<Sting>)L12(Q=VRCCNE/L=36/W=30/H=30/X=1/E=0/B=0/O=/I=)(1/75/Root)(1.1/75/<Swarm>)(1.2/108/<Dock>)L13(Q=VRCCNE/L=39/W=30/H=30/X=1/E=0/B=0/O=/I=/T=3)(1/75/Root)"
     }
   ]
 }

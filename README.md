@@ -46,6 +46,7 @@ Hyquan/
 
 ### `src/massing/` — 3D Volumetric Massing & Multi-Objective Kernels
 - **`src/massing/VerticalAndCourts.qs`:** Multi-level vertical core alignment (`L0 ↔ L1`, `SampleVerticalCoreAlignment7` at 14 qubits) and lightwell/courtyard max-cut placement (`SampleCourtyardPlacement19` at 19 qubits, Dicke + XY-mixer).
+- **`src/massing/DatasetMassing.qs`:** Real multi-level `Massing3D` QAOA entry points scaled directly from `vykrum/hywe-spatial-dataset` per-level areas (`SampleHfSymphonyHall3L`, `SampleHfPavilionHospital3L`, `SampleHfResidence6Br2L`, `BuildHfHydroponicFarm3L`).
 - **`src/massing/Massing3D.qs`:** Extruded 3D volumetric massing QAOA with per-level exact-area Dicke states, layered XY-mixer, zero-ancilla vertical load-path/overhang penalties, solar/daylighting envelope + setback bias, and pure Q# `MassingReport` (`SampleMassingStack2L7` at 14 qubits, `SampleMassingStack3L4` at 12 qubits, `EstimateMassingStack3L7` at 21 qubits, `EstimateMassingStack2L19` at 38 qubits).
 - **`src/massing/DaylightAndWind.qs`:** Multi-floor solar self-shading (`BuildShadowPairs`, `ApplySelfShadingCost`), sky-view factor bias (`ApplySkyViewBias`), prevailing-wind alignment (`ApplyPrevailingWindBias`), dual-aspect cross-ventilation reward (`ApplyCrossVentilationReward`), and pure Q# `SolarMetrics` (`SampleVentilatedTower2L7`, `EstimateSolarMassing3L7`, `EstimateSolarMassing2L19`).
 - **`src/massing/CirculationAndCore.qs`:** Pure Q# all-pairs shortest-path travel distances (`ComputeAllPairsDistances`), node eccentricities, Grover single-core egress placement (`SampleCorePlacement7`), stacked multi-floor shaft-continuity QAOA (`SampleStackedCore2L7`, `EstimateStackedCore3L7`), dual-core separation QAOA (`EstimateCorePlacement19`), and `CirculationReport`.
@@ -55,7 +56,7 @@ Hyquan/
 - **`cli/Program.fs`:** Minimal ~30-line CLI entrypoint accepting `--patch-in` / `--patch-out` (duplicate `Hywe` syntax parsing removed so `Hywe.Core` remains the single parser source of truth).
 - **`cli/PatchHandoff.fs`:** Zero-coupling JSON patch optimizer implementing the Step 1 (`Hywe.Core`) → Step 2 (`Hyquan`) → Step 3 (`Hywe.Core` monotonic gatekeeper) loop per the canonical public spec in **`Hywe/spec/patch-handoff/v1/`**, with exact areas, frozen borders, connectivity, and required-link preservation.
 - **`samples/sample_patch_request.json` & `samples/sample_patch_response.json`:** Working 7-cell `VR` frontier patch round-trip (`boundary 10 → 7`, `tails 2 → 0`, `connected false → true`, `2/2` links preserved).
-- **`samples/hf_hywe_presets.json`:** Real Hugging Face Hywe dataset syntax definitions (`hf-iss-vr`, `hf-microliving-vr`, `hf-iss-confined-hr`, `hf-residence3br-hr`).
+- **`samples/hf_hywe_presets.json`:** Real single-level and multi-level (2L–14L) Hywe syntax definitions from `https://huggingface.co/datasets/vykrum/hywe-spatial-dataset`.
 - **`tests/Tests.fs`:** **33** dependency-free F# verification tests.
 
 ## Documentation
