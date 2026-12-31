@@ -7,7 +7,7 @@ A concise synthesis of the from-scratch Q# exploration in `Hyquan`, the **25 rea
 The two repositories remain **completely decoupled**:
 - **`Hyquan` (`src/`):** Pure Q# R&D lab with compile-time `PointyCoord` (`VR`) / `FlatCoord` (`HR`) separation, zero `Hywe.Core` reference, and standalone layout output (`LayoutOutput.qs`).
 - **`Hywe.Core` (F#):** Deterministic, zero-RNG production engine (`net8.0` / `net10.0`, 46/46 tests passing). Every improvement ported from `Hyquan` is bit-identical across runtimes.
-- **Exact Hywe Syntax Bridge (`tests/HyweSyntax.fs`):** Standalone F# parser borrowed from `Hywe.Core.Lexel` compiling real `L0(Q=...)(1/...)(1.1/...)` strings directly into typed `BranchProblem` IR matching `src/BranchSpec.qs`.
+- **Single-Source Syntax Boundary:** Duplicate `Hywe` syntax parsing was removed from `Hyquan` (`tests/HyweSyntax.fs` retired) so `Hywe.Core` remains the sole parser; `Hyquan` consumes typed `BranchProblem` IR (`src/core/BranchSpec.qs`) and `PatchHandoff` v1.0 JSON (`Hywe/spec/patch-handoff/v1/`).
 
 ## 2. Four Winning Quantum Design Patterns (Verified by 12 Real RE Runs)
 

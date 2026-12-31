@@ -2,6 +2,8 @@
 
 Zero-coupling contract connecting `Hywe.Core` (Step 1 warm start + Step 3 deterministic gatekeeper) to `Hyquan` (Step 2 quantum/QAOA patch optimizer) **without** any `.fsproj` `<ProjectReference>` between repositories.
 
+> **Canonical public spec:** The authoritative JSON schemas, exact metric definitions, gatekeeper rules, and reference `VR`/`HR` conformance fixtures live in **`Hywe/spec/patch-handoff/v1/`** (`CONTRACT.md`, `patch-request.schema.json`, `patch-response.schema.json`, and `fixtures/`). The tables below are a quick local summary.
+
 ## Workflow
 
 ```text

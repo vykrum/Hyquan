@@ -40,7 +40,7 @@ Modeling a single unbound coxel as an occupancy bitstring over a radius-4 hex ba
 2. **Tuned 2-layer QAOA angles (`gammas = [0.50, 0.50]`, `betas = [0.80, 0.80]`):** On the 7-cell radius-1 statevector test (`target = 4`), optimal probability amplified from `0.0469` → `0.1404` (~3×).
 3. **Verdict:** On a single unbound coxel, `Hywe.Core` is unbeatable in speed and determinism; the occupancy QAOA model is valuable as a **declarative Hamiltonian baseline** rather than a faster blob generator.
 
-## 4. Logarithmic-Qubit Grover Base Selection (`src/BaseSelector.qs`)
+## 4. Logarithmic-Qubit Grover Base Selection (`src/layout/BaseSelector.qs`)
 
 Encoding `K` child base indices on a parent perimeter of size `M` requires only `K * ceil(log2(M))` qubits—**independent of child size**:
 
@@ -125,7 +125,7 @@ Real **Azure Quantum Resource Estimator** runs from the VS Code **Microsoft Quan
 3. **Logarithmic `BaseSelector` scaling holds at physical-qubit level (when checks are `O(K²·w)`):** Scaling from `M=64, K=5` ($P \approx 9.1 \times 10^8$) to `M=128, K=6` ($P \approx 3.8 \times 10^{12}$ — **~4,200× larger** classical search space) increased physical qubits by only **10.3%** (`192,858 → 212,690`), with per-iteration runtime growing just `4 ms → 8 ms`. By contrast, `SampleRingBaseSelector()`'s explicit `(a, b)` lookup table pushed `16` qubits / `3` iters to `403k` qubits and `968 ms`—confirming that **arithmetic comparators** (not enumerated `ApplyOnInt` tables) are essential for larger `minGap`/adjacency oracles.
 4. **Core-fixed ancilla-free multi-room QAOA cuts runtime 41×:** Replacing ancilla + multi-controlled rotations with direct `Rzz` + `Rz` exposure bias dropped `SampleMultiRoomPartition7()` runtime from **`41 ms` → `1 ms`** (trading T-factory parallelism at `98.49%` share / `560k` physical qubits).
 
-### 6.3 Required-Adjacency Graph Oracle (`src/BaseSelector.qs`)
+### 6.3 Required-Adjacency Graph Oracle (`src/layout/BaseSelector.qs`)
 Extended `BaseSelector.qs` with `ApplyPairAdjacencyCheck` and `ApplyAdjacencyGraphBaseOracle` enforcing both minimum spacing (`minGap`) and a required sibling adjacency graph (`requiredEdges` within `maxAdjDist`).
 - **16-qubit verification (`M=12, K=4, w=4`, ring `[(0,1);(1,2);(2,3);(0,3)]`, `minGap=2`, `maxAdjDist=4`):** Amplifies valid ring placements to **`> 85%`** probability at optimal Grover iteration count.
 

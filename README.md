@@ -11,7 +11,8 @@ Hyquan/
 ├── src/
 │   ├── core/        # Shared Hygrid geometry, axioms, IR, and pure Q# reporting
 │   ├── layout/      # 2D spatial layout QAOA, Grover base selection, and hexel chains
-│   └── massing/     # 3D volumetric massing, daylight/wind, circulation, and Pareto frontier
+│   ├── massing/     # 3D volumetric massing, daylight/wind, circulation, and Pareto frontier
+│   └── prototypes/  # Early milestone Q# prototypes (Milestones 2–5)
 ├── cli/             # Lean .NET 11 JSON patch hand-off CLI (~30 lines + PatchHandoff.fs)
 ├── samples/         # Example Step 1 -> Step 2 -> Step 3 JSON patch request & response
 ├── tests/           # Dependency-free F# verification tests (30 tests)
@@ -30,10 +31,12 @@ Hyquan/
 - **`src/layout/BaseSelector.qs`:** Parameterized Grover base-seed selector over `K * ceil(log2(M))` qubits with reversible distinctness, bounds, cyclic separation, `O(w)` ripple-borrow comparators, child-space reservation mask (`MarkSlotNotReserved`, `SampleReservedBaseSelectorSmall` at 12 qubits / `171.90k` physical qubits / `3 ms`), and required sibling-adjacency-graph checks (`SampleBaseSelectorSmall` at 12 qubits, `SampleRingBaseSelector` at 16 qubits, `EstimateBaseSelectorMedium`/`Large` at 30/42 qubits).
 - **`src/layout/MultiRoomPartition.qs`:** Binary-encoded simultaneous multi-room partitioning QAOA (2 qubits/cell for up to 4 rooms) with intra-room compactness, anti-tail 3-cell triangle reward (`ApplyTriangleCompactnessReward`, `SampleMultiRoomPartition7Compact` at 12 qubits + 4 reused ancillas / `286.96k` physical qubits / `8 ms`), and parent-child adjacency rewards (`SampleMultiRoomPartition7` at 14 qubits, ancilla-free core-fixed `SampleMultiRoomPartition7Optimized` at 12 qubits).
 - **`src/layout/HexelChain.qs`:** Continuous non-backtracking hexel chain generator over `3 * numSteps` qubits (`SampleHexelChain5Pointy`/`Flat` at 12 qubits, `EstimateHexelChain9` at 24 qubits), guaranteeing unbroken `VR`/`HR` Hygrid paths by construction.
-- **`src/layout/HexelWalk.qs`:** Single-hexel quantum walk and measurement prototype (Milestone 2).
-- **`src/layout/SiblingClusters.qs`:** 2-sibling ring cluster QAOA with `within / apply` uncomputation, collision penalties, adjacency rewards, and `Axioms.qs` coordinate decoding (Milestones 3–4).
-- **`src/layout/ConvexSiblingClusters.qs`:** 2-ring, 3-cell sibling cluster QAOA adding shape convexity rewards (compact triangles vs. elongated chains).
-- **`src/layout/SiblingSearch.qs`:** Grover / amplitude amplification over 2-sibling `Q24` sequence choices with a `within / apply` collision-free phase oracle (Milestone 5).
+
+### `src/prototypes/` — Early Milestone Prototypes (Milestones 2–5)
+- **`src/prototypes/HexelWalk.qs`:** Single-hexel quantum walk and measurement prototype (Milestone 2).
+- **`src/prototypes/SiblingClusters.qs`:** 2-sibling ring cluster QAOA with `within / apply` uncomputation, collision penalties, adjacency rewards, and `Axioms.qs` coordinate decoding (Milestones 3–4).
+- **`src/prototypes/ConvexSiblingClusters.qs`:** 2-ring, 3-cell sibling cluster QAOA adding shape convexity rewards (compact triangles vs. elongated chains).
+- **`src/prototypes/SiblingSearch.qs`:** Grover / amplitude amplification over 2-sibling `Q24` sequence choices with a `within / apply` collision-free phase oracle (Milestone 5).
 
 ### `src/massing/` — 3D Volumetric Massing & Multi-Objective Kernels
 - **`src/massing/VerticalAndCourts.qs`:** Multi-level vertical core alignment (`L0 ↔ L1`, `SampleVerticalCoreAlignment7` at 14 qubits) and lightwell/courtyard max-cut placement (`SampleCourtyardPlacement19` at 19 qubits, Dicke + XY-mixer).
@@ -44,7 +47,7 @@ Hyquan/
 
 ### `cli/`, `samples/`, & `tests/` — Hybrid Hand-Off & Verification
 - **`cli/Program.fs`:** Minimal ~30-line CLI entrypoint accepting `--patch-in` / `--patch-out` (duplicate `Hywe` syntax parsing removed so `Hywe.Core` remains the single parser source of truth).
-- **`cli/PatchHandoff.fs`:** Zero-coupling JSON patch optimizer implementing the Step 1 (`Hywe.Core`) → Step 2 (`Hyquan`) → Step 3 (`Hywe.Core` monotonic gatekeeper) loop with exact areas, frozen borders, connectivity, and required-link preservation.
+- **`cli/PatchHandoff.fs`:** Zero-coupling JSON patch optimizer implementing the Step 1 (`Hywe.Core`) → Step 2 (`Hyquan`) → Step 3 (`Hywe.Core` monotonic gatekeeper) loop per the canonical public spec in **`Hywe/spec/patch-handoff/v1/`**, with exact areas, frozen borders, connectivity, and required-link preservation.
 - **`samples/sample_patch_request.json` & `samples/sample_patch_response.json`:** Working 7-cell `VR` frontier patch round-trip (`boundary 10 → 7`, `tails 2 → 0`, `connected false → true`, `2/2` links preserved).
 - **`tests/Tests.fs`:** **30** dependency-free F# verification tests.
 
