@@ -1210,7 +1210,8 @@ python -c "import qsharp; print(qsharp.eval('2 + 2'))"</pre>
           if (r.coords.length > 0) {
             const lx = r.coords.reduce((s, p) => s + tx(p[0]), 0) / r.coords.length;
             const ly = r.coords.reduce((s, p) => s + ty(p[1]), 0) / r.coords.length;
-            parts.push(`<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold" fill="#fff">${r.label}</text>`);
+            const safeLabel = String(r.label).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            parts.push(`<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold" fill="#fff">${safeLabel}</text>`);
           }
         });
         if (showChain && lvl.chain.length >= 2) {
